@@ -21,7 +21,6 @@
   import { newDownload } from '../lib/newDownload.svelte';
   import SubMark from './SubMark.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { touch } from '../lib/media';
 
   let {
     query,
@@ -435,8 +434,8 @@
           editing = null;
           tagInput?.reset();
           run([]);
-          // On a touch screen the focus would bring up the keyboard: clearing isn't asking to type.
-          if (!touch()) input?.focus();
+          // Not focused afterwards (2026-11-26): the box focused opened the recent searches, and clearing isn't asking
+          // to type - the same as a chip's × taking out the last chip.
         }} transition:nudge><Icon name="close" size={18} /></button>
     {:else}
       <span class="lead"><Icon name="search" size={18} /></span>

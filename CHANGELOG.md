@@ -5,6 +5,10 @@ shows this too (Settings > Help & about).
 
 ## Unreleased
 
+### Improved
+
+- **Clearing the search**: the clear button no longer opens your recent searches - the search bar is left as it is until you tap it.
+
 ### Fixed
 
 - **Download counts after a pause**: a download paused and resumed could count a file it had just downloaded as "already there" too.
