@@ -185,6 +185,9 @@
 <style>
   .stack {
     position: relative;
+    /* (its cards' z-index - up to 20 - orders them among themselves only: without this they were drawn over the top bar
+       as the page scrolled under it, 2026-11-28) */
+    isolation: isolate;
   }
   .stack.ready {
     transition: height 0.42s cubic-bezier(0.2, 0.9, 0.25, 1);

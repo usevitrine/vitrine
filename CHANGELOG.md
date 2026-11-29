@@ -12,6 +12,7 @@ shows this too (Settings > Help & about).
 ### Fixed
 
 - **Download counts after a pause**: a download paused and resumed could count a file it had just downloaded as "already there" too.
+- **The top bar stays on top**: cards on the Downloads page no longer show over the top bar as you scroll.
 
 ## 1.6.0 - 2026-11-22
 

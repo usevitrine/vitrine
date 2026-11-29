@@ -435,12 +435,15 @@
     min-height: calc(max(var(--control-h), 40px) + var(--safe-top));
     background: var(--mantle);
     border-bottom: 1px solid var(--surface0);
-    /* Over the screens (they keep room for it). */
+    /* Over the screens (they keep room for it) and everything scrolling in them - search bars (5), stacked cards, lists
+       opening under a box (25-30) - but under what's meant to cover it: the menu drawer (34), dropdown menus (40), the
+       viewer (40) and the sheets and dialogs above (2026-11-28; it was 6, and the Downloads queue's cards went over
+       it). */
     position: absolute;
     top: 0;
     left: var(--safe-left);
     right: var(--safe-right);
-    z-index: 6;
+    z-index: 32;
     /* A layer of its own, always: its text is then always drawn the same way - it changed its smoothing (colored to
        gray) after some page changes, when something moving under it had made it a layer for the moment (seen in a
        motion recording). Opacity, not transform: no containing block for what's fixed inside it. */

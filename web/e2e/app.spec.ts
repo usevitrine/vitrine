@@ -12254,3 +12254,31 @@ test("subscriptions: picked across sites, the card has no Move to group (a group
   await expect(menu.getByRole('heading', { name: 'Move to group' })).toHaveCount(0); // (two sites)
   await page.evaluate(async (ids) => { for (const id of ids) await fetch(`/api/subscriptions/${id}/remove`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }, ids);
 });
+
+test('downloads: the queue\'s stacked cards scroll under the top bar, never over it', async ({ page }) => {
+  test.skip(!['iphone', 'desktop-chromium'].includes(test.info().project.name), 'a phone and a desktop size');
+  const now = Date.now();
+  const search = (id: number, site: string) => ({
+    id, site, query: `blue_sky_${id}`, state: 'queued', max_posts: 0, site_total: 0, handled: 0, downloaded: 0, already: 0, deleted: 0, skipped: 0, blacklisted: 0, failed: 0, position: id, created_at: now,
+  });
+  const sites = ['safebooru', ...'bcdefghijklmnop'.split('').map((c) => 'site_' + c)];
+  const searches = sites.flatMap((site, i) => [1, 2, 3].map((n) => search(i * 10 + n, site)));
+  await page.route('**/api/downloads', (r) => r.fulfill({ json: { sites, searches, subscriptions: [], groups: [], refresh: [] } }));
+  await page.goto('/downloads');
+  await expect(page.locator('.queue-site').first()).toBeVisible();
+  const bar = await page.locator('.topbar').boundingBox();
+  // Each stack's front card scrolled to just under the bar's middle: what's drawn there is still the bar.
+  let checked = 0;
+  for (const stack of await page.locator('.queue-site .stack').all()) {
+    await page.locator('.page').evaluate((el, [s, y]) => {
+      const box = (s as Element).getBoundingClientRect();
+      el.scrollTop += box.top + box.height / 2 - (y as number);
+    }, [await stack.elementHandle(), bar!.y + bar!.height / 2] as const);
+    const box = await stack.boundingBox();
+    if (box!.y > bar!.y + bar!.height / 2) continue; // (the page ends before it reaches the bar)
+    const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.topbar'), [box!.x + box!.width / 2, bar!.y + bar!.height / 2]);
+    expect(onTop).toBe(true);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(3);
+});
