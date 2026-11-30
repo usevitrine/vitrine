@@ -1,8 +1,10 @@
 package server
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/usevitrine/vitrine/internal/download"
@@ -33,7 +35,7 @@ func TestNoticesKeptOverRestart(t *testing.T) {
 	if len(got) != 2 || got[0] != before.Notices[0] || got[1] != before.Notices[1] || got[1].Query != "blue_sky" || got[1].New != 3 {
 		t.Fatalf("after a restart: %+v, want %+v", got, before.Notices)
 	}
-	again.add(download.Event{Kind: download.EventBack, Site: "safebooru.org"})
+	again.add(download.Event{Kind: download.EventDone, Site: "safebooru.org"})
 	if l := again.after(0); l[2].ID != got[1].ID+1 {
 		t.Fatalf("numbering: %+v", l)
 	}
@@ -42,5 +44,33 @@ func TestNoticesKeptOverRestart(t *testing.T) {
 	}
 	if kept, _ := e.lib.Notices(t.Context()); len(kept) != library.NoticesKept || len(again.after(0)) != library.NoticesKept {
 		t.Fatalf("kept %d / %d, want %d", len(kept), len(again.after(0)), library.NoticesKept)
+	}
+}
+
+// One row per thing (2026-11-30): a subscription's new files grow one unread notice (the newest, its count the sum),
+// a site's going down and coming back is one notice (its latest); read ones and other subscriptions stay.
+func TestNoticesReplaceRepeats(t *testing.T) {
+	n := newNotices(nil, nil)
+	newFiles := func(sub int64, k int) download.Event {
+		return download.Event{Kind: download.EventNewFiles, Site: "safebooru.org", Query: "q", New: k, Subscription: true, SubID: sub}
+	}
+	n.add(newFiles(1, 3))
+	n.mark(n.last(), false) // (read)
+	n.add(newFiles(1, 2))
+	n.add(newFiles(2, 5))
+	n.add(newFiles(1, 4))
+	n.add(download.Event{Kind: download.EventPaused, Site: "safebooru.org"})
+	n.add(download.Event{Kind: download.EventBack, Site: "safebooru.org"})
+	n.add(download.Event{Kind: download.EventPaused, Site: "example.org"})
+	var got []string
+	for _, x := range n.after(0) {
+		got = append(got, fmt.Sprintf("%s:%d:%s:%d", x.Kind, x.SubID, x.Site, x.New))
+	}
+	want := []string{"new:1:safebooru.org:3", "new:2:safebooru.org:5", "new:1:safebooru.org:6", "back:0:safebooru.org:0", "paused:0:example.org:0"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v\nwant %v", got, want)
+	}
+	if n.forgot() == 0 {
+		t.Fatal("open pages weren't told to read the list again")
 	}
 }

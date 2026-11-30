@@ -65,6 +65,7 @@ func (n *notices) add(e download.Event) {
 func (n *notices) put(x library.Notice) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	n.replace(&x)
 	x.ID = n.next
 	if n.lib != nil {
 		id, err := n.lib.AddNotice(context.Background(), x)
@@ -79,6 +80,40 @@ func (n *notices) put(x library.Notice) {
 	if len(n.list) > library.NoticesKept {
 		n.list = n.list[len(n.list)-library.NoticesKept:]
 	}
+}
+
+// replace takes out the notices a new one stands for (2026-11-30: a night away left the bell full of repeats): a
+// subscription's unread new files (added into the new one - one row per subscription, growing, until the bell is
+// read), and a site's earlier going down or coming back (one row per site: its latest). Open pages read the list
+// again (forgets).
+func (n *notices) replace(x *library.Notice) {
+	var gone []int64
+	for _, o := range n.list {
+		switch {
+		case o.ID <= n.cleared:
+		case x.Kind == download.EventNewFiles && x.SubID > 0 && o.Kind == x.Kind && o.SubID == x.SubID && o.ID > n.read:
+			x.New += o.New
+			x.Pages += o.Pages
+		case (x.Kind == download.EventPaused || x.Kind == download.EventBack) && x.Site != "" && o.Site == x.Site &&
+			(o.Kind == download.EventPaused || o.Kind == download.EventBack):
+		default:
+			continue
+		}
+		if o.ID > n.cleared {
+			gone = append(gone, o.ID)
+		}
+	}
+	if len(gone) == 0 {
+		return
+	}
+	n.list = slices.DeleteFunc(n.list, func(o library.Notice) bool { return slices.Contains(gone, o.ID) })
+	if n.lib != nil {
+		if err := n.lib.DeleteNotices(context.Background(), gone); err != nil && n.log != nil {
+			n.log.Warn("replacing notices", "err", err)
+		}
+	}
+	n.forgets++
+	n.marks++
 }
 
 // hasFor is has for one site: a plugin's update, once per plugin and version.

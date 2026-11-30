@@ -52,6 +52,20 @@ export function registerServiceWorker() {
     });
 }
 
+/** Vitrine is open (signed in): its notifications on this device are done with - closed - and the server counts the
+ *  next ones from now (each kind is one notification with the total since Vitrine was opened, 2026-11-30). Again each
+ *  time it comes back to the front. */
+let openedOnce = false;
+function seen() {
+  api.pushSeen().catch(() => {});
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .getRegistration()
+    .then((reg) => reg?.getNotifications())
+    .then((shown) => shown?.forEach((n) => n.close()))
+    .catch(() => {});
+}
+
 /** The language this device last told the server (its notifications'). */
 function sentLanguage(set?: string): string | null {
   if (set) write('vitrine.pushLanguage', set);
@@ -151,6 +165,16 @@ class Push {
   async remove(endpoint: string) {
     this.devices = (await api.pushUnsubscribe(endpoint)).devices;
     if (endpoint === this.endpoint) this.endpoint = null;
+  }
+
+  /** Vitrine opened, signed in (App): see seen. */
+  opened() {
+    seen();
+    if (openedOnce) return;
+    openedOnce = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') seen();
+    });
   }
 
   test(endpoint: string) {

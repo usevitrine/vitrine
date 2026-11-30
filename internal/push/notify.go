@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"net/url"
 	"strings"
 	"sync"
@@ -31,6 +32,11 @@ type Event struct {
 // across 5 subscriptions"), however many checks found them; the rest (a
 // download or a first check finished, a failure, a blacklisted tag) goes out
 // within seconds, together with whatever else came meanwhile.
+//
+// Each kind is one notification on a device, not one more each time (2026-11-30: a night away was dozens): it
+// carries its kind as its tag, so the next replaces it, and it counts everything of its kind since Vitrine was last
+// opened (Seen) - "212 new files from 34 subscriptions". A site's going down and coming back are one notification
+// per site, the latest.
 type Notifier struct {
 	svc     *Service
 	enabled func(ctx context.Context, kind string) bool
@@ -42,6 +48,37 @@ type Notifier struct {
 	timer    *time.Timer
 	newFiles []Event
 	newTimer *time.Timer
+	unseen   []Event // sent since the last Seen (the kinds that add up)
+}
+
+// Seen: Vitrine was opened - the next notification of each kind counts from here.
+func (n *Notifier) Seen() {
+	n.mu.Lock()
+	n.unseen = nil
+	n.mu.Unlock()
+}
+
+// gather adds events to the unseen ones and returns what to show: every unseen event of each kind among them (the
+// totals since Vitrine was opened), and a site's going down or coming back as it is.
+func (n *Notifier) gather(events []Event) []Event {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	kinds := map[string]bool{}
+	var out []Event
+	for _, e := range events {
+		if e.Kind == "paused" || e.Kind == "back" {
+			out = append(out, e)
+			continue
+		}
+		kinds[e.Kind] = true
+		n.unseen = append(n.unseen, e)
+	}
+	for _, e := range n.unseen {
+		if kinds[e.Kind] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // NewNotifier sends through svc; enabled says whether a kind is turned on.
@@ -116,6 +153,7 @@ func (n *Notifier) send(events []Event) {
 	if len(on) == 0 {
 		return
 	}
+	on = n.gather(on)
 	// Each device gets them in its own language.
 	langs, err := n.svc.languages(ctx)
 	if err != nil {
@@ -151,10 +189,10 @@ func Compose(events []Event, l i18n.Lang) []Message {
 		if id := oneSub(es); id > 0 {
 			u = resultsURL(fmt.Sprintf("system:found_by=%d sort:imported", id))
 		}
-		out = append(out, Message{Title: newWhat(es, l), Body: l.T("push.fromSubs", "n", len(subs)), URL: u})
+		out = append(out, Message{Title: newWhat(es, l), Body: l.T("push.fromSubs", "n", len(subs)), URL: u, Tag: "new"})
 	}
 	if es := by["failed"]; len(es) > 0 {
-		m := Message{URL: "/downloads", Body: l.T("push.seeWhy")}
+		m := Message{URL: "/downloads", Body: l.T("push.seeWhy"), Tag: "failed"}
 		if len(es) == 1 {
 			m.URL = downloadURL(es[0])
 		}
@@ -168,20 +206,21 @@ func Compose(events []Event, l i18n.Lang) []Message {
 		}
 		out = append(out, m)
 	}
-	// A site that kept failing to answer (its downloads wait), or answers again: one notification per site.
+	// A site that kept failing to answer (its downloads wait), or answers again: one notification per site, its
+	// latest replacing the one before (the tag: the site's name hashed - nothing explicit, see above).
 	for _, e := range by["paused"] {
 		if e.First { // (the site's own ban)
-			out = append(out, Message{URL: "/downloads", Title: l.T("push.siteBanned"), Body: l.T("push.siteBannedBody")})
+			out = append(out, Message{URL: "/downloads", Title: l.T("push.siteBanned"), Body: l.T("push.siteBannedBody"), Tag: siteTag(e.Site)})
 			continue
 		}
-		out = append(out, Message{URL: "/downloads", Title: l.T("push.sitePaused"), Body: l.T("push.sitePausedBody")})
+		out = append(out, Message{URL: "/downloads", Title: l.T("push.sitePaused"), Body: l.T("push.sitePausedBody"), Tag: siteTag(e.Site)})
 	}
-	for range by["back"] {
-		out = append(out, Message{URL: "/downloads", Title: l.T("push.siteBack"), Body: l.T("push.siteBackBody")})
+	for _, e := range by["back"] {
+		out = append(out, Message{URL: "/downloads", Title: l.T("push.siteBack"), Body: l.T("push.siteBackBody"), Tag: siteTag(e.Site)})
 	}
 	if es := by["blacklisted"]; len(es) > 0 {
 		// Files already in the library that got a blacklisted tag: the blacklist (Tags > Tag rules) shows them.
-		out = append(out, Message{URL: "/tags/rules?focus=blacklist-delete", Title: l.T("push.blacklisted", "n", len(es)), Body: l.T("push.blacklistedBody")})
+		out = append(out, Message{URL: "/tags/rules?focus=blacklist-delete", Title: l.T("push.blacklisted", "n", len(es)), Body: l.T("push.blacklistedBody"), Tag: "blacklisted"})
 	}
 	// Finished: one-off downloads, and new subscriptions' first checks (their initial downloads), each their own
 	// notification - how many, and how many new files in all.
@@ -193,7 +232,7 @@ func Compose(events []Event, l i18n.Lang) []Message {
 			oneOff = append(oneOff, e)
 		}
 	}
-	appendDone := func(es []Event, title func(n int) string) {
+	appendDone := func(es []Event, tag string, title func(n int) string) {
 		if len(es) == 0 {
 			return
 		}
@@ -201,10 +240,10 @@ func Compose(events []Event, l i18n.Lang) []Message {
 		if len(es) == 1 {
 			u = downloadURL(es[0])
 		}
-		out = append(out, Message{URL: u, Title: title(len(es)), Body: newWhat(es, l)})
+		out = append(out, Message{URL: u, Title: title(len(es)), Body: newWhat(es, l), Tag: tag})
 	}
-	appendDone(first, func(n int) string { return l.T("push.subsReady", "n", n) })
-	appendDone(oneOff, func(n int) string { return l.T("push.downloadsDone", "n", n) })
+	appendDone(first, "ready", func(n int) string { return l.T("push.subsReady", "n", n) })
+	appendDone(oneOff, "done", func(n int) string { return l.T("push.downloadsDone", "n", n) })
 	return out
 }
 
@@ -254,6 +293,13 @@ func newWhat(es []Event, l i18n.Lang) string {
 		return l.T("push.newPages", "n", pages)
 	}
 	return l.T("push.newFiles", "n", files)
+}
+
+// siteTag is a site's notifications' tag: its name hashed (a tag goes through the push service too).
+func siteTag(site string) string {
+	h := fnv.New32a()
+	h.Write([]byte(site))
+	return fmt.Sprintf("site-%08x", h.Sum32())
 }
 
 func clip(s string, n int) string {

@@ -161,6 +161,7 @@
     }
     live.start();
     notices.catchUp(); // (what the downloader did while no page was open)
+    push.opened(); // (and each time it comes back to the front: push.svelte)
     repairs.load();
     namespaces.load();
     sites.load();

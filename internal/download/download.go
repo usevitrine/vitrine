@@ -81,6 +81,9 @@ type Downloader struct {
 	log   *slog.Logger
 	now   func() time.Time
 
+	// outagesTold: the paused sites (by plugin ID) and whether the user was told (outageEvent; under mu).
+	outagesTold map[string]bool
+
 	// Solver passes Cloudflare challenges with FlareSolverr (off until its address is set).
 	Solver *plugin.Solver
 
@@ -1021,11 +1024,7 @@ func (d *Downloader) sitePaused(m plugin.Manifest, paused bool, p plugin.Pause) 
 	if err := d.lib.SetSitePause(context.Background(), m.ID, keep); err != nil {
 		d.log.Warn("keeping a site's pause", "site", m.ID, "err", err)
 	}
-	if d.OnEvent != nil && (!paused || p.Tries == 0) {
-		e := Event{Kind: EventBack, Site: m.Site}
-		if paused {
-			e = Event{Kind: EventPaused, Site: m.Site, Error: p.Reason, First: p.Kind == plugin.PauseBan}
-		}
+	if e, ok := d.outageEvent(m, paused, p); ok && d.OnEvent != nil {
 		d.OnEvent(e)
 	}
 	if !paused {
@@ -1033,6 +1032,38 @@ func (d *Downloader) sitePaused(m plugin.Manifest, paused bool, p plugin.Pause) 
 		d.kick()
 	}
 	d.Changed()
+}
+
+// outageQuiet is how long a site is down before the user hears of it (2026-11-30): sites often stop answering for a
+// few minutes, and each blip was a "not answering" and an "answers again" notification - dozens overnight.
+const outageQuiet = 30 * time.Minute
+
+// outageEvent decides what a site's pause or return tells the user: a ban at once (the site said how long); not
+// answering only once it has been down outageQuiet (heard at the first try after that), once; answering again only
+// when its going down was told - or, after a restart (nothing remembered), when it was down that long.
+func (d *Downloader) outageEvent(m plugin.Manifest, paused bool, p plugin.Pause) (Event, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.outagesTold == nil {
+		d.outagesTold = map[string]bool{}
+	}
+	told, known := d.outagesTold[m.ID]
+	long := !p.Since.IsZero() && d.now().Sub(p.Since) >= outageQuiet
+	switch {
+	case paused && (told || (p.Kind != plugin.PauseBan && !long)):
+		if !known {
+			d.outagesTold[m.ID] = false
+		}
+		return Event{}, false
+	case paused:
+		d.outagesTold[m.ID] = true
+		return Event{Kind: EventPaused, Site: m.Site, Error: p.Reason, First: p.Kind == plugin.PauseBan}, true
+	}
+	delete(d.outagesTold, m.ID)
+	if told || (!known && long) {
+		return Event{Kind: EventBack, Site: m.Site}, true
+	}
+	return Event{}, false
 }
 
 // SetChecksFirst sets whether subscription checks go ahead of downloads (Settings > Downloads).

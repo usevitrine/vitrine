@@ -17,6 +17,18 @@ import (
 // SetPush turns on the push notification endpoints.
 func (s *Server) SetPush(p *push.Service) { s.push = p }
 
+// SetPushSeen sets what hears that Vitrine was opened (push.Notifier.Seen: its notifications count from there).
+func (s *Server) SetPushSeen(seen func()) { s.pushSeen = seen }
+
+// markPushSeen: POST /api/push/seen - Vitrine was opened (or came back to the front) on a device: each kind of push
+// notification counts from now (2026-11-30).
+func (s *Server) markPushSeen(w http.ResponseWriter, r *http.Request) {
+	if s.pushSeen != nil {
+		s.pushSeen()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) pushReady(w http.ResponseWriter) bool {
 	if s.push == nil {
 		writeError(w, http.StatusServiceUnavailable, errors.New("push notifications aren't available"))

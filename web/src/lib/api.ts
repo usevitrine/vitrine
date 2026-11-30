@@ -512,6 +512,7 @@ export const api = {
   pushUnsubscribe: (endpoint: string) =>
     post<{ key: string; devices: PushDevice[] }>('/api/push/unsubscribe', { endpoint }),
   pushTest: (endpoint: string) => post<{ sent: boolean }>('/api/push/test', { endpoint }),
+  pushSeen: () => post<void>('/api/push/seen', {}),
   session: () => get<Session>('/api/session'),
   comics: (q: string, sort: string, offset = 0, limit = 200) =>
     get<{ comics: Comic[]; total: number }>(`/api/comics?q=${encodeURIComponent(q)}&sort=${sort}&offset=${offset}&limit=${limit}`),

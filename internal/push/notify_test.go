@@ -181,3 +181,58 @@ func TestComposeLinks(t *testing.T) {
 		t.Fatalf("no ID known: %s", got)
 	}
 }
+
+// Each kind counts everything since Vitrine was last opened (2026-11-30): the next notification replaces the last
+// one, so it says the total; a site's going down or coming back isn't added up.
+func TestNotifierCountsSinceSeen(t *testing.T) {
+	n := &Notifier{}
+	total := func(es []Event, kind string) (sum int) {
+		for _, e := range es {
+			if e.Kind == kind {
+				sum += e.New
+			}
+		}
+		return sum
+	}
+	if got := n.gather([]Event{{Kind: "new", New: 3}}); total(got, "new") != 3 {
+		t.Fatalf("first: %+v", got)
+	}
+	if got := n.gather([]Event{{Kind: "new", New: 2}}); total(got, "new") != 5 {
+		t.Fatalf("an hour later: %+v (the total since opened)", got)
+	}
+	if got := n.gather([]Event{{Kind: "failed"}}); len(got) != 1 || got[0].Kind != "failed" {
+		t.Fatalf("another kind: %+v (only its own)", got)
+	}
+	if got := n.gather([]Event{{Kind: "paused", Site: "a"}}); len(got) != 1 {
+		t.Fatalf("a site: %+v", got)
+	}
+	if got := n.gather([]Event{{Kind: "back", Site: "a"}}); len(got) != 1 || got[0].Kind != "back" {
+		t.Fatalf("a site back: %+v (not added up)", got)
+	}
+	n.Seen()
+	if got := n.gather([]Event{{Kind: "new", New: 1}}); total(got, "new") != 1 {
+		t.Fatalf("after opening: %+v", got)
+	}
+}
+
+// Every notification has a tag (the next of its kind replaces it); a site's is the same going down and coming back,
+// another site's differs, and it never says the site.
+func TestComposeTags(t *testing.T) {
+	ms := Compose([]Event{{Kind: "new", New: 1}, {Kind: "failed"}, {Kind: "blacklisted"}, {Kind: "done", New: 1}, {Kind: "done", First: true, New: 1},
+		{Kind: "paused", Site: "safebooru.org"}, {Kind: "back", Site: "example.org"}}, en)
+	tags := map[string]bool{}
+	for _, m := range ms {
+		if m.Tag == "" || tags[m.Tag] {
+			t.Fatalf("a tag missing or twice: %+v", ms)
+		}
+		if strings.Contains(m.Tag, "safebooru") || strings.Contains(m.Tag, "example") {
+			t.Fatalf("a site in a tag: %q", m.Tag)
+		}
+		tags[m.Tag] = true
+	}
+	down := Compose([]Event{{Kind: "paused", Site: "safebooru.org"}}, en)[0].Tag
+	back := Compose([]Event{{Kind: "back", Site: "safebooru.org"}}, en)[0].Tag
+	if down != back {
+		t.Fatalf("a site's down and back: %q, %q", down, back)
+	}
+}

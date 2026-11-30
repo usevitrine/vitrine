@@ -48,6 +48,16 @@ func (l *Library) AddNotice(ctx context.Context, n Notice) (int64, error) {
 	return id, nil
 }
 
+// DeleteNotices drops notices by ID (one replaced by a newer one about the same thing).
+func (l *Library) DeleteNotices(ctx context.Context, ids []int64) error {
+	for _, id := range ids {
+		if _, err := l.db.W.ExecContext(ctx, "DELETE FROM notices WHERE id = ?", id); err != nil {
+			return fmt.Errorf("library: %w", err)
+		}
+	}
+	return nil
+}
+
 // Notices returns the kept notices, oldest first.
 func (l *Library) Notices(ctx context.Context) ([]Notice, error) {
 	rows, err := l.db.R.QueryContext(ctx, `SELECT id, at, kind, site, query, subscription, new, error, tag, first, text, tone, category, pages, search_id, sub_id

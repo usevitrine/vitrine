@@ -108,7 +108,11 @@ each through the VPN) while the file held its connection, and most of a rule34 v
   failed because the site paused waits like the rest - before, a gallery's ban failed its search (retried on the
   failed-search waits).
 - Told **once each way**: the events `paused` (with the last failure) and `back` - a bell notice and a push
-  notification (under the "failed" push setting), not one per try or per subscription. The Downloads page shows a
+  notification (under the "failed" push setting), not one per try or per subscription. **Only after 30 minutes down
+  (2026-11-30)** (`outageQuiet`, `Downloader.outageEvent`): `paused` at the first try after that, `back` only when
+  `paused` was told (after a restart, with nothing remembered: when it was down that long); a ban is told at once.
+  Sites often stop answering for a few minutes, and each blip had been two notifications - dozens a night. The
+  Downloads page shows a
   Paused chip by the site and a line under its queue (why, when it tries again, Try now); its running search shows as
   Waiting. `GET /api/downloads` has `sites_paused` (site -> {since, until, reason, tries}), `GET /api/sites` each
   site's `paused`; `POST /api/sites/{id}/try`.

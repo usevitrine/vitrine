@@ -24,6 +24,7 @@
 
   function show() {
     lit = new Set(notices.list.filter((n) => !n.read).map((n) => n.key));
+    if (notices.list.some((n) => !n.read && n.cat === 'new')) lit.add(NEW_SUMMARY);
     open = true;
     notices.markRead();
   }
@@ -32,6 +33,7 @@
   }
   function go(n: Notice) {
     close();
+    if (n.path) return router.openPath(n.path);
     if (n.q !== undefined) return router.openResults(n.q);
     if (n.focus) router.focus = n.focus;
     if (n.to) router.go(n.to, n.sub);
@@ -85,8 +87,19 @@
       const k = `${n.cat}|${n.kind}`;
       by.set(k, [...(by.get(k) ?? []), n]);
     }
-    return [...by.entries()].map(([key, items]) => ({ key, items }));
+    return [...by.entries()].map(([key, items]) => ({ key, items: items.length > 1 && items[0].cat === 'new' ? [newSummary(items), ...items] : items }));
   });
+
+  // New files from several subscriptions (2026-11-30): one row in front saying how many in all - the whole library,
+  // new files first - with each subscription's behind it (the server keeps one per subscription until read).
+  const NEW_SUMMARY = 'new-summary';
+  function newSummary(items: Notice[]): Notice {
+    const files = items.reduce((a, n) => a + (n.files ?? 0), 0);
+    const pages = items.reduce((a, n) => a + (n.pages ?? 0), 0);
+    const what = [files || !pages ? t('push.newFiles', { n: files }) : '', pages ? t('push.newPages', { n: pages }) : ''].filter(Boolean).join(', ');
+    const subs = new Set(items.map((n) => n.subId ?? n.key)).size;
+    return { ...items[0], key: NEW_SUMMARY, text: `${what} ${t('push.fromSubs', { n: subs })}`, path: '/?new=1', q: undefined, read: items.every((n) => n.read) };
+  }
   let unfolded = $state<Record<string, boolean>>({});
   // Opened again: its stacks folded (a stack left open stayed open the next time).
   $effect.pre(() => {
@@ -149,7 +162,7 @@
 
 {#snippet row(n: Notice)}
   <div class="row {n.kind}" class:lit={lit.has(n.key)}>
-    {#if n.to || n.focus || n.q !== undefined}
+    {#if n.to || n.focus || n.path || n.q !== undefined}
       <button class="item" onclick={() => go(n)}>{@render body(n)}</button>
     {:else}
       <div class="item">{@render body(n)}</div>

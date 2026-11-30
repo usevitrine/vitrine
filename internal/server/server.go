@@ -49,6 +49,7 @@ type Server struct {
 	dl        *download.Downloader
 	rend      *renditions.Cache
 	push      *push.Service
+	pushSeen  func()         // Vitrine opened: push notifications count from here (SetPushSeen)
 	backups   *backups       // nil: no backup API
 	icons     *favicon.Cache // nil: no site icons
 	mediaKey  []byte         // signs file links
@@ -220,6 +221,7 @@ func New(lib *library.Library, a *auth.Auth, log *slog.Logger) *Server {
 	s.handle("POST /api/push/subscribe", s.pushSubscribe)
 	s.handle("POST /api/push/unsubscribe", s.pushUnsubscribe)
 	s.handle("POST /api/push/test", s.pushTest)
+	s.handle("POST /api/push/seen", s.markPushSeen)
 	s.handle("GET /api/blacklist", s.getBlacklist)
 	s.handle("POST /api/blacklist", s.setBlacklist)
 	s.handle("GET /api/blacklist/matches", s.blacklistMatches)

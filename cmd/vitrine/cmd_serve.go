@@ -161,6 +161,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 				return string(set[key]) != "false" // on unless turned off
 			})
 			defer n.Flush() // stopping: what's waiting (the hour's new files) goes now
+			handler.SetPushSeen(n.Seen)
 			notifier = n
 		}
 		// The web client's bell hears of every event; push notifications as the user set them.

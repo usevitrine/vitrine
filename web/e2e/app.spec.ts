@@ -12282,3 +12282,31 @@ test('downloads: the queue\'s stacked cards scroll under the top bar, never over
   }
   expect(checked).toBeGreaterThan(3);
 });
+
+test('the bell: new files from several subscriptions are one row in front with the total, and count once', async ({ page }, info) => {
+  test.skip(!['desktop-chromium', 'iphone'].includes(info.project.name), 'a phone and a desktop size; mocked');
+  await page.goto('/');
+  await clearBell(page);
+  await page.route('**/api/notices', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue();
+    const res = await r.fetch();
+    const body = await res.json();
+    const now = Date.now();
+    body.notices = [
+      { id: 999801, at: now - 3000, kind: 'new', site: 'safebooru.org', query: 'blue_sky', subscription: true, new: 4, sub_id: 801 },
+      { id: 999802, at: now - 2000, kind: 'failed', site: 'safebooru.org', query: 'some_artist', subscription: true, error: '503', sub_id: 803 },
+      { id: 999803, at: now - 1000, kind: 'new', site: 'safebooru.org', query: 'some_artist', subscription: true, new: 5, sub_id: 802 },
+    ];
+    await r.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  const bell = page.getByRole('button', { name: 'Notifications, 2 unread' }); // (new files once, the failure once)
+  await expect(bell).toBeVisible();
+  await bell.click();
+  const panel = page.getByRole('dialog', { name: 'Notifications' });
+  const summary = panel.locator('button.item', { hasText: '9 new files from 2 subscriptions' });
+  await expect(summary).toBeVisible();
+  await summary.click();
+  await expect(page).toHaveURL(/\/$/); // (the library, new files first)
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});

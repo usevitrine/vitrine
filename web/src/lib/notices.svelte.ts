@@ -26,6 +26,12 @@ export interface Notice {
   focus?: string;
   /** A search for the results page instead (a subscription's new files). */
   q?: string;
+  /** An app path instead (lib/router's openPath: the bell's summary of new files). */
+  path?: string;
+  /** A subscription's new files: how many, and which subscription (the bell sums them up). */
+  files?: number;
+  pages?: number;
+  subId?: number;
 }
 
 /** A notice as the server sends it: one of the downloader's events (worded here, in this page's language), or
@@ -100,7 +106,11 @@ class Notices {
   /** Something to say to screen readers (a notice that doesn't show) - with said going up each time. */
   say = $state('');
   said = $state(0);
-  unread = $derived(this.list.filter((n) => !n.read).length);
+  /** Unread, new files counting once however many subscriptions brought some (2026-11-30: a night away was 99+;
+   *  the bell shows them as one row too). */
+  unread = $derived(
+    this.list.filter((n) => !n.read && n.cat !== 'new').length + (this.list.some((n) => !n.read && n.cat === 'new') ? 1 : 0),
+  );
   /** An error among the unread (the counter turns red). */
   alarm = $derived(this.list.some((n) => !n.read && n.kind === 'error'));
   private boot = '';
@@ -124,7 +134,8 @@ class Notices {
       if (e.sub_id && (e.subscription || e.first)) focus = `sub:${e.sub_id}`;
       else if (e.search_id) focus = `dl:${e.search_id}`;
     }
-    return { key: `${this.boot}:${e.id}`, id: e.id, text: w.text, kind: w.kind, cat: e.kind === 'app' ? (e.category ?? '') : e.kind, at: e.at, read: e.id <= this.readUpTo, to, sub, focus, q };
+    return { key: `${this.boot}:${e.id}`, id: e.id, text: w.text, kind: w.kind, cat: e.kind === 'app' ? (e.category ?? '') : e.kind, at: e.at, read: e.id <= this.readUpTo, to, sub, focus, q,
+      ...(e.kind === 'new' ? { files: e.pages ? 0 : (e.new ?? 0), pages: e.pages ?? 0, subId: e.sub_id } : {}) };
   }
 
   /** The list as the server has it (at the start, and whenever the live stream opens again). */

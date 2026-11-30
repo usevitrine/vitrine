@@ -151,6 +151,23 @@ skipped, with an explanation of what the fix does.
   Delete them into view, focuses it and lights it (a red glow pulsing twice; none with reduced motion) - also when the
   page was open already. Test: "the bell: files that got a blacklisted tag lead to Tags > Rules".
 
+## One notification per thing, not a pile (2026-11-30)
+A night away left dozens of push notifications and a 99+ bell: new files every hour, and a "not answering" and an
+"answers again" for every short outage of a site. Now:
+- **Push**: every notification carries a tag (`push.Compose`: `new`, `failed`, `blacklisted`, `ready`, `done`, and
+  `site-<hash>` per site - hashed, as a tag also passes through the push service), so the next of its kind replaces it
+  on the device. Each kind counts everything since Vitrine was last opened (`Notifier.gather` / `Seen`): "212 new
+  files" / "from 34 subscriptions". A site's going down and coming back are one notification per site, the latest.
+  Opening Vitrine (signed in), and each return to the front, calls `POST /api/push/seen` (the counts start again)
+  and closes Vitrine's notifications on that device (`push.opened` in lib/push.svelte).
+- **Site outages**: told only after 30 minutes down (docs/downloader/reliability.md, "Told once each way").
+- **The bell** (server, `notices.replace`): a subscription's new files grow one unread notice (the newest, its count
+  the sum) until the bell is read; a site's earlier going down or coming back is dropped for its latest (open pages
+  read the list again: `forgets`). In the bell, new files from two or more subscriptions get a row in front with the
+  total ("9 new files from 2 subscriptions", to the library with new files first), each subscription's behind it; the
+  counter counts unread new files once. Tests: `TestNotifierCountsSinceSeen`, `TestComposeTags`,
+  `TestNoticesReplaceRepeats`, `TestSiteShortOutageQuiet`, "the bell: new files from several subscriptions are one row".
+
 ## A tap leads to what it's about (2026-11-12)
 A tap on any notification (the bell's or a push, blacklisted-tag ones included) takes you to the right context within
 the app. The downloader's events carry the download's and the subscription's IDs (`download.Event.SearchID/SubID`, kept
