@@ -3,11 +3,14 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
-## Unreleased
+## 1.7.0 - 2026-11-30
+
+### New
+
+- **Fewer notifications**: each kind of notification on your phone or computer now replaces the last one and counts everything since you last opened Vitrine ("212 new files from 34 subscriptions"), and opening Vitrine clears them. A site that stops answering for a few minutes no longer notifies at all - only one down for 30 minutes or more, and then when it's back. The bell keeps one row per subscription and per site, with a total for new files in front, and counts new files once.
 
 ### Improved
 
-- **Fewer notifications**: each kind of notification on your phone or computer now replaces the last one and counts everything since you last opened Vitrine ("212 new files from 34 subscriptions"), and opening Vitrine clears them. A site that stops answering for a few minutes no longer notifies at all - only one down for 30 minutes or more, and then when it's back. The bell keeps one row per subscription and per site, with a total for new files in front, and counts new files once.
 - **Notifications in browsers that can't get them**: browsers built without Google's push service, like Helium, now say they can't get notifications and which browsers can, instead of a bare "push service error".
 - **Clearing the search**: the clear button no longer opens your recent searches - the search bar is left as it is until you tap it.
 
