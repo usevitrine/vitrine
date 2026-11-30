@@ -46,6 +46,7 @@
       "label": "{browser} on {device}"
     },
     "brave": "{error}. In Brave, turn on \"Use Google services for push messaging\" (brave://settings/privacy), then try again.",
+    "noService": "{error}. This browser has no push service, so it can't get notifications (browsers built without Google's services, like Helium, can't). Use Chrome, Edge, Firefox or Brave for them.",
     "sitePaused": "A site isn’t answering",
     "sitePausedBody": "Its downloads wait - Vitrine tries again by itself",
     "siteBanned": "A site banned Vitrine for a while",

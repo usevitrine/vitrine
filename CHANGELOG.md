@@ -7,6 +7,7 @@ shows this too (Settings > Help & about).
 
 ### Improved
 
+- **Notifications in browsers that can't get them**: browsers built without Google's push service, like Helium, now say they can't get notifications and which browsers can, instead of a bare "push service error".
 - **Clearing the search**: the clear button no longer opens your recent searches - the search bar is left as it is until you tap it.
 
 ### Fixed

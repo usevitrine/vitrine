@@ -119,9 +119,14 @@ class Push {
       const msg = (e as Error).message;
       // Brave turns its push service off unless "Use Google services for push messaging" is on
       // (only for the browser's own errors, not the server's).
+      // Other Chromium builds without Google's push service (Helium, ungoogled-chromium) fail the same way and have no
+      // switch for it (2026-11-30): said so, rather than the browser's bare "push service error".
+      const noService = !(e instanceof ApiError) && ((e as Error).name === 'AbortError' || /push service/i.test(msg));
       this.error = isBrave() && !(e instanceof ApiError)
         ? t('push.brave', { error: msg })
-        : msg;
+        : noService
+          ? t('push.noService', { error: msg })
+          : msg;
     } finally {
       this.busy = false;
     }

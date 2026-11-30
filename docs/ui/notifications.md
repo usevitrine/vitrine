@@ -7,7 +7,9 @@ Push notifications (Web Push), the toasts and their kinds, the bell and its noti
   one) asks for permission, registers `public/sw.js` and subscribes with the server's VAPID key; the device appears
   as e.g. "Home-screen app on iPhone" / "Brave on Windows" (other devices listed with a remove button). On iPhone
   Safari (not the home-screen app) the card explains Add to Home Screen; blocked permission explains where to allow
-  it; Brave's "push service error" points to "Use Google services for push messaging". "Send a test" sends one to
+  it; Brave's "push service error" points to "Use Google services for push messaging"; the same error elsewhere
+  (2026-11-30: Chromium builds without Google's push service, e.g. Helium or ungoogled-chromium, which have no switch
+  for it) says the browser can't get notifications and names ones that can. "Send a test" sends one to
   this device. Shared settings `notifyNew` / `notifyDone` / `notifyFailed` (missing = on). The service worker caches
   nothing; it shows the notification and, when tapped, focuses the open app and routes to its URL
   (`router.openPath` via postMessage) or opens a window. It's only registered on devices whose permission is granted
