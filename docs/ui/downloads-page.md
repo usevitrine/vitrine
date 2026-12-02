@@ -25,8 +25,10 @@ New download form, the queue and its stacks per site, subscriptions and groups, 
   top (the new one at its own height) and their height glides from the old tab's to the new one's (320 ms, clipped
   meanwhile); the new panel starts 130 ms in (the old one's text mostly gone - they overlapped). Reduced motion: at
   once.
-- **Failed files by why**: the error's words pick a reason (not on the site any more, refused by the site, connection
-  problems, damaged or unreadable, other - `reasonOf`), each a block with a hint, Retry all and Dismiss all, its posts
+- **Failed files by why**: the error's words pick a reason (the disk was full, not on the site any more, refused by the
+  site, connection problems, damaged or unreadable, other - on the server since 2026-12-02, `download.FailedReason`),
+  each a block with its real number (only the newest 100 are listed; a line says so), and Retry all / Dismiss all for
+  every one of them (asked first when that's more than are listed). Each is a block with a hint, Retry all and Dismiss all, its posts
   a stack (the site now on each card); a card has Retry and Dismiss.
 - **Subscriptions that need a look**: a failing check (error), or nothing new for 90 days on one older than that and
   not paused (`last_found_at`): a "Needs a look" toggle beside the filter (only those, groups unfolded) and a muted

@@ -150,18 +150,20 @@ type Downloader struct {
 	installMu   sync.Mutex
 	index       pluginIndex
 
-	mu        sync.Mutex
-	retrying  map[string]*retryCall            // failed posts being tried again (one at a time each: see RetryPost)
-	retryJobs map[string]*RetryJob             // ... in the background, and their results for a while (see StartRetry)
-	retrySem  map[string]chan struct{}         // each site's turns for those (see retryAtOnce)
-	disk      diskState                        // the downloads waiting for space (diskfull.go)
-	freeSpace func(dir string) (uint64, error) // tests: the free space (nil: the disk's own)
-	writeErr  func() error                     // tests: a file's write failing (a full disk)
-	off       map[string]bool                  // switched-off sites (see siteoff.go)
-	wakes     map[string]chan struct{}
-	stops     map[int64]bool     // searches asked to stop (paused or removed) before their next post
-	runs      map[int64]bool     // searches being worked now (run)
-	runSince  map[int64][2]int64 // ... since when (Unix ms: Search.RunningSince) and their run time before (ms)
+	mu           sync.Mutex
+	retrying     map[string]*retryCall  // failed posts being tried again (one at a time each: see RetryPost)
+	retryJobs    map[string]*RetryJob   // ... in the background, and their results for a while (see StartRetry)
+	retryLine    map[string][]*RetryJob // each site's retries waiting their turn, in the order pressed (see retryAtOnce)
+	retryWorkers map[string]int         // ... and how many work it
+	retrySeq     int64
+	disk         diskState                        // the downloads waiting for space (diskfull.go)
+	freeSpace    func(dir string) (uint64, error) // tests: the free space (nil: the disk's own)
+	writeErr     func() error                     // tests: a file's write failing (a full disk)
+	off          map[string]bool                  // switched-off sites (see siteoff.go)
+	wakes        map[string]chan struct{}
+	stops        map[int64]bool     // searches asked to stop (paused or removed) before their next post
+	runs         map[int64]bool     // searches being worked now (run)
+	runSince     map[int64][2]int64 // ... since when (Unix ms: Search.RunningSince) and their run time before (ms)
 	// A search's page request in flight: canceled when it's asked to stop (a
 	// site that hangs would otherwise hold its queue until the request times out).
 	pageCancel map[int64]context.CancelFunc

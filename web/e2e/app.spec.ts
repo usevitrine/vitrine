@@ -4399,14 +4399,16 @@ test('downloads page: a stopped site at the top, a summary that links to its tab
     id, site: 'safebooru', query, interval: 86400, paused: false, initial_max: 0, checks: 40, downloaded: 120, last_new: 2, created_at: now - 200 * D, last_check_at: now - 3 * H, next_check_at: now + 5 * H, depth: 0, last_found_at: now - 2 * D, ...extra,
   });
   let posts = [
-    { site: 'safebooru', post: '101', query: 'blue_sky', error: 'HTTP 404 Not Found', at: now - H },
-    { site: 'safebooru', post: '102', query: 'blue_sky', error: 'HTTP 404 Not Found', at: now - 2 * H },
-    { site: 'safebooru', post: '103', query: 'sunset', error: 'read tcp: connection reset by peer', at: now - 3 * H },
+    { site: 'safebooru', post: '101', query: 'blue_sky', error: 'HTTP 404 Not Found', at: now - H, reason: 'notFound' },
+    { site: 'safebooru', post: '102', query: 'blue_sky', error: 'HTTP 404 Not Found', at: now - 2 * H, reason: 'notFound' },
+    { site: 'safebooru', post: '103', query: 'sunset', error: 'read tcp: connection reset by peer', at: now - 3 * H, reason: 'connection' },
   ];
+  const reasons = () => posts.reduce<Record<string, number>>((m, p) => ({ ...m, [p.reason]: (m[p.reason] ?? 0) + 1 }), {});
   const dismissed: string[] = [];
-  await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts } }));
+  await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts, reasons: reasons() } }));
   await page.route('**/api/failed-posts/dismiss', (route) => {
-    const gone: string[] = route.request().postDataJSON().posts.map((p: { post: string }) => p.post);
+    const { reason } = route.request().postDataJSON(); // (all of a reason)
+    const gone = posts.filter((p) => p.reason === reason).map((p) => p.post);
     dismissed.push(...gone);
     posts = posts.filter((p) => !gone.includes(p.post));
     return route.fulfill({ json: { dismissed: gone.length } });
@@ -7633,14 +7635,14 @@ test('new download (wide screens): option labels above their fields; a long grou
 test('downloads: failed files are listed (post, site, search, why); a retry runs in the queue of its site, then says how it went', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop-chromium', 'one run is enough');
   let posts = [
-    { site: 'safebooru', post: '111', url: 'https://safebooru.org/index.php?page=post&s=view&id=111', query: 'blue_sky', error: 'store: copy: unexpected EOF', at: Date.now() - 120_000 },
-    { site: 'safebooru', post: '1152003385209828810', query: 'blue_sky', error: 'the post has no file URL', at: Date.now() - 7_200_000 },
+    { site: 'safebooru', post: '111', url: 'https://safebooru.org/index.php?page=post&s=view&id=111', query: 'blue_sky', error: 'store: copy: unexpected EOF', at: Date.now() - 120_000, reason: 'connection' },
+    { site: 'safebooru', post: '1152003385209828810', query: 'blue_sky', error: 'the post has no file URL', at: Date.now() - 7_200_000, reason: 'other' },
   ];
   type Job = { site: string; post: string; query: string; started: number; finished?: number; outcome?: string; error?: string; waiting?: boolean };
   // (one more behind the site's other retries, waiting its turn)
   let retries: Job[] = [{ site: 'safebooru', post: '222', query: 'blue_sky', started: Date.now() - 1000, waiting: true }];
   const retried: string[] = [];
-  await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts } }));
+  await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts, reasons: Object.fromEntries(posts.map((p) => [p.reason, 1])) } }));
   await page.route('**/api/downloads', async (route) => {
     const json = await (await route.fetch()).json();
     route.fulfill({ json: { ...json, retries } });
@@ -7682,6 +7684,43 @@ test('downloads: failed files are listed (post, site, search, why); a retry runs
   await expect(page.getByText(/Post 1152003385209828810 failed again: still broken/)).toBeVisible(); // (an error: it pops up)
   await expect(card.locator('.stack .item')).toHaveCount(1);
   expect(retried).toEqual(['111', '1152003385209828810']);
+});
+
+test('downloads: more failed files than are listed - the real number, and Retry all and Dismiss all are for every one', async ({ page }) => {
+  const now = Date.now();
+  const posts = Array.from({ length: 100 }, (_, i) => ({ site: 'safebooru', post: String(900 - i), query: 'blue_sky', error: 'store: open /files/tmp/put-1: no space left on device', at: now - i * 1000, reason: 'space' }));
+  let left = 3408;
+  let more = 0;
+  const asked: object[] = [];
+  await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts: left ? posts : [], reasons: left ? { space: left } : {} } }));
+  await page.route('**/api/downloads', async (route) => {
+    const json = await (await route.fetch()).json();
+    const retries = more ? [{ site: 'safebooru', post: '900', query: 'blue_sky', started: now, waiting: true }] : [];
+    route.fulfill({ json: { ...json, retries, retries_more: more ? { safebooru: more } : {} } });
+  });
+  for (const what of ['retry', 'dismiss'])
+    await page.route('**/api/failed-posts/' + what, (route) => {
+      asked.push({ what, ...route.request().postDataJSON() });
+      const n = left;
+      left = 0;
+      if (what === 'retry') more = n - 1;
+      return route.fulfill({ json: what === 'retry' ? { retrying: n } : { dismissed: n } });
+    });
+  await page.goto('/downloads');
+  await dlTab(page, 'History');
+  const block = page.locator('.reason-block', { hasText: 'The disk was full' });
+  await expect(block.locator('.count')).toHaveText('3,408');
+  await expect(block).toContainText('The newest 100 are listed');
+  // Dismiss all of so many asks first.
+  await block.getByRole('button', { name: 'Dismiss all' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Dismiss 3,408 failed files?');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  expect(asked).toEqual([]);
+  // Retry all: one request for all of them (up to the newest shown), and the queue counts every one.
+  await block.getByRole('button', { name: 'Retry all' }).click();
+  await expect(block).toHaveCount(0);
+  expect(asked).toEqual([{ what: 'retry', reason: 'space', until: now }]);
+  await expect(page.locator('.summary').getByRole('button', { name: '3,408 running' })).toBeVisible();
 });
 
 test('downloads: a full disk says so at the top - every download waits for space, how much is free and needed', async ({ page }) => {

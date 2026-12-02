@@ -656,9 +656,13 @@ export const api = {
     get<{ suggestions: Suggestion[] }>(`/api/browse/tags?site=${encodeURIComponent(site)}&q=${encodeURIComponent(q)}`, signal),
   browseThumbs: (site: string, id: number, token: string, p = 0) =>
     get<{ thumbs: BrowseThumb[]; pages: number }>(`/api/browse/gallery?site=${encodeURIComponent(site)}&id=${id}&token=${token}&p=${p}`),
-  failedPosts: () => get<{ posts: FailedPost[] }>('/api/failed-posts'),
+  /** The newest of each reason, and how many there are in all. */
+  failedPosts: () => get<FailedPosts>('/api/failed-posts'),
   /** Tries a failed post again in the background (it shows in its site's queue: see RetryJob). */
   dismissPosts: (posts: { site: string; post: string }[]) => post<{ dismissed: number }>('/api/failed-posts/dismiss', { posts }),
+  /** Every failed post of a reason, listed or not - those that failed by then (until: what the page had seen). */
+  retryReason: (reason: FailedReason, until: number) => post<{ retrying: number }>('/api/failed-posts/retry', { reason, until }),
+  dismissReason: (reason: FailedReason, until: number) => post<{ dismissed: number }>('/api/failed-posts/dismiss', { reason, until }),
   retryPost: (site: string, id: string) => post<{ started: boolean }>('/api/failed-posts/retry', { site, post: id }),
   climax: (file: number) => post<{ id: number; count: number }>('/api/climax', { file }),
   /** A press in the comic reader, on a page (0-based): that page's count. */
@@ -673,7 +677,7 @@ export const api = {
   rankings: (period: string) => get<Rankings>(`/api/rankings?period=${period}&tz=${-new Date().getTimezoneOffset()}`),
   stats: (days = 0) => get<LibraryStats>(`/api/stats?days=${days}&tz=${-new Date().getTimezoneOffset()}`),
   downloads: () =>
-    get<{ sites: string[]; sites_off?: string[]; sites_paused?: Record<string, SitePause>; searches: DownloadSearch[]; subscriptions: Subscription[]; groups: SubGroup[]; refresh: RefreshStatus[]; retries?: RetryJob[]; counting?: string[]; disk_full?: DiskFull | null }>(
+    get<{ sites: string[]; sites_off?: string[]; sites_paused?: Record<string, SitePause>; searches: DownloadSearch[]; subscriptions: Subscription[]; groups: SubGroup[]; refresh: RefreshStatus[]; retries?: RetryJob[]; retries_more?: Record<string, number>; counting?: string[]; disk_full?: DiskFull | null }>(
       '/api/downloads',
     ),
   /** Only what's going on now (running, waiting, paused) and the paused sites: the top bar's downloads menu. */
@@ -885,6 +889,14 @@ export interface FailedPost {
   query?: string;
   error?: string;
   at: number;
+  reason: FailedReason;
+}
+
+export type FailedReason = 'space' | 'notFound' | 'blocked' | 'connection' | 'file' | 'other';
+
+export interface FailedPosts {
+  posts: FailedPost[];
+  reasons: Partial<Record<FailedReason, number>>; // all of them
 }
 
 /** The Rankings page for a period (the "I came" button's counts). */

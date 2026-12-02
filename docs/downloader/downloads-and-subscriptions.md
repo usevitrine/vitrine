@@ -68,7 +68,8 @@ Lessons from self-hosted download setups built on gallery-dl and companion tools
   (`StartRetry`, 2026-10-21): the API answers at once (202); `Retries()` lists the running ones and those finished in the
   last 5 min with their result (`/api/downloads` `retries`); a retry's file is in the live progress under its site.
   **A few at a time per site (2026-12-02)**: `retryAtOnce` (3) of a site's retries run at once, the rest wait their
-  turn in the order pressed (`RetryJob.waiting`). A Retry all of 500 posts had started them together: each needs a
+  turn in the order pressed (`RetryJob.waiting`; a line per site worked by `retryWorker`s, in memory: a restart
+  puts the rest back in Failed files). `retries` lists the first 20 waiting per site, `retries_more` counts the rest. A Retry all of 500 posts had started them together: each needs a
   request or two to the site (the lookup, and the date search on gelbooru-style sites), at about one a second, so they
   all shared those and nearly none finished for half an hour - after a full disk, the retries looked stuck. Test:
   `TestRetriesTakeTurns`.
@@ -219,7 +220,13 @@ Lessons from self-hosted download setups built on gallery-dl and companion tools
   post and Retry all (`GET /api/failed-posts`, `POST /api/failed-posts/retry {site, post}`: the post looked up on
   its site and handled like any post; its new outcome replaces the failure, a new failure keeps it listed); Dismiss
   (`POST /api/failed-posts/dismiss {posts: [{site, post}]}`, 2026-10-21) deletes their `seen_posts` rows - forgotten, so a
-  later search that meets one tries it again. Subscriptions carry `last_found_at` (newest downloaded `file_sources` row,
+  later search that meets one tries it again. **All of them, not the newest 500 (2026-12-02)**: a full disk left over 6,000 failed posts; the API
+  gave the newest 500, so each Retry all or Dismiss all did 500 and the next, with the same error, took their place.
+  `FailedPosts` lists the newest 100 of each reason and counts them all (`reasons`), leaving out those being tried
+  again; retry and dismiss take `{reason, until}` too (a reason or `all`, listed or not; `until`: the newest the page
+  showed, so one that failed since isn't touched). Test: `TestFailedBeyondTheList`. A dismissed post is only found again
+  by a search that goes that far back: a subscription's regular check stops at its newest known post.
+  Subscriptions carry `last_found_at` (newest downloaded `file_sources` row,
   index from migration 0034) for the Downloads page's "Nothing new in 3 months". a failing site request marks the search failed with the reason.
 - Tests run against a fake gelbooru site: full run, resume after a stop at post 12 with no file fetched twice, a stop
   mid-file, `max_posts` and queue order, md5 skips (known + deleted), site down. Live: 3 Safebooru posts, then the

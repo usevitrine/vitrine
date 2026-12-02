@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,29 +44,133 @@ type FailedPost struct {
 	Query string `json:"query,omitempty"` // the search that met it
 	Error string `json:"error,omitempty"`
 	At    int64  `json:"at"` // when (Unix ms)
+	// Why, in kinds (FailedReason): the Downloads page groups by it.
+	Reason string `json:"reason"`
 }
 
-// FailedPosts lists the failed posts, newest first (at most 500).
-func (d *Downloader) FailedPosts(ctx context.Context) ([]FailedPost, error) {
-	rows, err := d.db.R.QueryContext(ctx, `SELECT s.name, p.post_id, coalesce(p.query, ''), coalesce(p.error, ''), p.seen_at
-		FROM seen_posts p JOIN sites s ON s.id = p.site_id WHERE p.outcome = ? ORDER BY p.seen_at DESC LIMIT 500`, Failed)
-	if err != nil {
-		return nil, err
+// failedListed is how many failed posts of each reason are listed; the counts are of all of them.
+const failedListed = 100
+
+// The kinds of failure, from the error's words (the first that matches).
+var failedReasons = []struct {
+	reason string
+	words  *regexp.Regexp
+}{
+	{"space", regexp.MustCompile(`(?i)no space left|disk quota exceeded|not enough space on the disk|disk is full`)},
+	{"notFound", regexp.MustCompile(`(?i)\b(404|410)\b|not found|no longer|gone from|was deleted|removed`)},
+	{"blocked", regexp.MustCompile(`(?i)cloudflare|\b(401|403|429)\b|forbidden|too many|captcha|rate.?limit|denied|login`)},
+	{"connection", regexp.MustCompile(`(?i)timeout|timed out|deadline|connection|reset|refused|\beof\b|tls|no such host|dns|unreachable|\b5\d\d\b|i/o|network|broken pipe`)},
+	{"file", regexp.MustCompile(`(?i)size|checksum|md5|hash|decode|corrupt|damaged|unsupported|probe|ffmpeg|vips|truncated|empty file`)},
+}
+
+// FailedReason sorts a failed post's error into a kind: space, notFound, blocked, connection, file or other.
+func FailedReason(err string) string {
+	for _, r := range failedReasons {
+		if r.words.MatchString(err) {
+			return r.reason
+		}
 	}
-	defer rows.Close()
-	all := d.all()
+	return "other"
+}
+
+// FailedPosts lists the failed posts, newest first - the newest failedListed of each reason - and counts them all by
+// reason (2026-12-02: the newest 500 were all the page knew of; after a full disk with thousands failed, Retry all and
+// Dismiss all did 500, the next 500 took their place, and it looked as if nothing had happened). Those being tried
+// again aren't among them.
+func (d *Downloader) FailedPosts(ctx context.Context) ([]FailedPost, map[string]int, error) {
+	counts := map[string]int{}
 	var out []FailedPost
-	for rows.Next() {
-		var f FailedPost
-		if err := rows.Scan(&f.Site, &f.Post, &f.Query, &f.Error, &f.At); err != nil {
-			return nil, err
+	all := d.all()
+	err := d.eachFailed(ctx, 0, func(f FailedPost) {
+		counts[f.Reason]++
+		if counts[f.Reason] > failedListed {
+			return
 		}
 		if st := all[f.Site]; st != nil {
 			f.URL = st.Client.Manifest().Post(f.Post)
 		}
 		out = append(out, f)
+	})
+	return out, counts, err
+}
+
+// eachFailed goes through the failed posts not being tried again, newest first (until: only those that failed by
+// then, Unix ms; 0: all).
+func (d *Downloader) eachFailed(ctx context.Context, until int64, fn func(FailedPost)) error {
+	retrying := map[string]bool{}
+	d.mu.Lock()
+	for k, j := range d.retryJobs {
+		if j.Finished == 0 {
+			retrying[k] = true
+		}
 	}
-	return out, rows.Err()
+	d.mu.Unlock()
+	// (outcome 4 is Failed, written out: its partial index)
+	rows, err := d.db.R.QueryContext(ctx, `SELECT s.name, p.post_id, coalesce(p.query, ''), coalesce(p.error, ''), p.seen_at
+		FROM seen_posts p JOIN sites s ON s.id = p.site_id WHERE p.outcome = 4 AND (? = 0 OR p.seen_at <= ?)
+		ORDER BY p.seen_at DESC`, until, until)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f FailedPost
+		if err := rows.Scan(&f.Site, &f.Post, &f.Query, &f.Error, &f.At); err != nil {
+			return err
+		}
+		if retrying[failedKey(f.Site, f.Post)] {
+			continue
+		}
+		f.Reason = FailedReason(f.Error)
+		fn(f)
+	}
+	return rows.Err()
+}
+
+// AllFailed stands for every reason (RetryReason, DismissReason).
+const AllFailed = "all"
+
+// failedOf is every failed post of a reason, listed or not.
+func (d *Downloader) failedOf(ctx context.Context, reason string, until int64) ([]FailedPost, error) {
+	var out []FailedPost
+	err := d.eachFailed(ctx, until, func(f FailedPost) {
+		if reason == AllFailed || f.Reason == reason {
+			out = append(out, f)
+		}
+	})
+	return out, err
+}
+
+// RetryReason tries every failed post of a reason again in the background (until: those that failed by then, what the
+// page had seen; 0: all). It returns how many.
+func (d *Downloader) RetryReason(ctx context.Context, reason string, until int64) (int, error) {
+	list, err := d.failedOf(ctx, reason, until)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	all := d.all()
+	for _, f := range list {
+		if all[f.Site] != nil { // (a removed site's stay listed)
+			d.queueRetry(f.Site, f.Post, f.Query)
+			n++
+		}
+	}
+	d.Changed()
+	return n, nil
+}
+
+// DismissReason takes every failed post of a reason off the list (see DismissFailed).
+func (d *Downloader) DismissReason(ctx context.Context, reason string, until int64) (int, error) {
+	list, err := d.failedOf(ctx, reason, until)
+	if err != nil {
+		return 0, err
+	}
+	posts := make([]PostRef, len(list))
+	for i, f := range list {
+		posts[i] = PostRef{Site: f.Site, Post: f.Post}
+	}
+	return d.DismissFailed(ctx, posts)
 }
 
 // PostRef names a post on a site.
@@ -77,15 +182,23 @@ type PostRef struct {
 // DismissFailed takes failed posts off the list: forgotten, as if never met (a later search that meets one tries it
 // again). It returns how many went.
 func (d *Downloader) DismissFailed(ctx context.Context, posts []PostRef) (int, error) {
+	tx, err := d.db.W.BeginTx(ctx, nil) // (one for all: it can be thousands)
+	if err != nil {
+		return 0, fmt.Errorf("download: %w", err)
+	}
+	defer tx.Rollback()
 	n := 0
 	for _, p := range posts {
-		res, err := d.db.W.ExecContext(ctx, `DELETE FROM seen_posts WHERE outcome = ? AND post_id = ?
+		res, err := tx.ExecContext(ctx, `DELETE FROM seen_posts WHERE outcome = ? AND post_id = ?
 			AND site_id = (SELECT id FROM sites WHERE name = ?)`, Failed, p.Post, p.Site)
 		if err != nil {
-			return n, fmt.Errorf("download: %w", err)
+			return 0, fmt.Errorf("download: %w", err)
 		}
 		k, _ := res.RowsAffected()
 		n += int(k)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("download: %w", err)
 	}
 	if n > 0 {
 		d.Changed()
@@ -102,7 +215,7 @@ var ErrNotFailed = errors.New("that post didn't fail")
 func (d *Downloader) RetryPost(ctx context.Context, site string, post int64) (string, error) {
 	// One at a time per post: pressed again while it runs, it waits for that one (four presses fetched the
 	// file four times at once).
-	key := site + "/" + strconv.FormatInt(post, 10)
+	key := failedKey(site, post)
 	d.mu.Lock()
 	if d.retrying == nil {
 		d.retrying = map[string]*retryCall{}
@@ -260,7 +373,10 @@ type RetryJob struct {
 	Outcome  string `json:"outcome,omitempty"` // once finished: as RetryPost's
 	Error    string `json:"error,omitempty"`
 	Waiting  bool   `json:"waiting,omitempty"` // behind its site's other retries (see retryAtOnce)
+	seq      int64  // the order pressed
 }
+
+func failedKey(site string, post int64) string { return site + "/" + strconv.FormatInt(post, 10) }
 
 // retryKept is how long a finished retry stays listed.
 const retryKept = 5 * time.Minute
@@ -271,20 +387,8 @@ const retryKept = 5 * time.Minute
 // retries looked stuck.
 const retryAtOnce = 3
 
-// retrySlots is a site's turns for retries (made on first use).
-func (d *Downloader) retrySlots(site string) chan struct{} {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.retrySem == nil {
-		d.retrySem = map[string]chan struct{}{}
-	}
-	s := d.retrySem[site]
-	if s == nil {
-		s = make(chan struct{}, retryAtOnce)
-		d.retrySem[site] = s
-	}
-	return s
-}
+// retriesListed is how many of a site's waiting retries are listed (a Retry all can be thousands); the rest are a count.
+const retriesListed = 20
 
 // StartRetry tries a failed post again in the background (once: already being tried, nothing more starts).
 // The queue's watchers hear when it starts and ends; Retries lists it.
@@ -298,44 +402,60 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 	if err := d.db.R.QueryRowContext(ctx, "SELECT outcome, query FROM seen_posts WHERE site_id = ? AND post_id = ?", st.ID, post).Scan(&prev, &query); err != nil || prev != Failed {
 		return ErrNotFailed
 	}
-	key := site + "/" + strconv.FormatInt(post, 10)
+	d.queueRetry(site, post, query.String)
+	d.Changed()
+	return nil
+}
+
+// queueRetry puts a failed post in its site's line of retries (once), worked by up to retryAtOnce at a time.
+func (d *Downloader) queueRetry(site string, post int64, query string) {
+	key := failedKey(site, post)
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.retryJobs == nil {
-		d.retryJobs = map[string]*RetryJob{}
+		d.retryJobs, d.retryLine, d.retryWorkers = map[string]*RetryJob{}, map[string][]*RetryJob{}, map[string]int{}
 	}
 	if j := d.retryJobs[key]; j != nil && j.Finished == 0 {
-		d.mu.Unlock()
-		return nil
+		return
 	}
-	job := &RetryJob{Site: site, Post: post, Query: query.String, Started: d.now().UnixMilli(), Waiting: true}
+	d.retrySeq++
+	job := &RetryJob{Site: site, Post: post, Query: query, Started: d.now().UnixMilli(), Waiting: true, seq: d.retrySeq}
 	d.retryJobs[key] = job
-	run := d.runCtx
-	d.mu.Unlock()
-	if run == nil {
-		run = context.Background()
+	d.retryLine[site] = append(d.retryLine[site], job)
+	if d.retryWorkers[site] < retryAtOnce {
+		d.retryWorkers[site]++
+		run := d.runCtx
+		if run == nil {
+			run = context.Background()
+		}
+		go d.retryWorker(run, site)
 	}
-	d.Changed()
-	slots := d.retrySlots(site)
-	go func() {
-		// (a blocked channel send is woken first-come first-served: they go in the order pressed)
+}
+
+// retryWorker works a site's line of retries until it's empty or ctx ends (Vitrine stopping: those left stay failed).
+func (d *Downloader) retryWorker(ctx context.Context, site string) {
+	for {
+		d.mu.Lock()
+		line := d.retryLine[site]
+		if len(line) == 0 || ctx.Err() != nil {
+			d.retryWorkers[site]--
+			d.mu.Unlock()
+			return
+		}
+		job := line[0]
+		d.retryLine[site] = line[1:]
+		d.mu.Unlock()
+		// The disk is full (diskfull.go): it waits for space - pressed then, or meeting it on the way.
 		var outcome string
 		var err error
-		select {
-		case slots <- struct{}{}:
-			// The disk is full (diskfull.go): it waits for space - pressed then, or meeting it on the way.
-			for {
-				if d.waitDisk(run, job) != nil {
-					err = run.Err()
-					break
-				}
-				outcome, err = d.RetryPost(run, site, post)
-				if !diskfree.IsFull(err) {
-					break
-				}
+		for {
+			if err = d.waitDisk(ctx, job); err != nil {
+				break
 			}
-			<-slots
-		case <-run.Done():
-			err = run.Err()
+			outcome, err = d.RetryPost(ctx, site, job.Post)
+			if !diskfree.IsFull(err) {
+				break
+			}
 		}
 		d.mu.Lock()
 		job.Waiting = false
@@ -348,8 +468,7 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 		}
 		d.mu.Unlock()
 		d.Changed()
-	}()
-	return nil
+	}
 }
 
 // waitDisk holds a retry while the disk is full (listed as waiting), then marks it running.
@@ -374,19 +493,31 @@ func (d *Downloader) waitDisk(ctx context.Context, job *RetryJob) error {
 	return nil
 }
 
-// Retries lists the failed posts being tried again, and those tried in the last few minutes (oldest first).
-func (d *Downloader) Retries() []RetryJob {
+// Retries lists the failed posts being tried again, and those tried in the last few minutes, in the order pressed - of
+// each site's waiting ones the first retriesListed; more: how many wait besides, by site.
+func (d *Downloader) Retries() (out []RetryJob, more map[string]int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	cut := d.now().Add(-retryKept).UnixMilli()
-	out := []RetryJob{}
+	out, more = []RetryJob{}, map[string]int{}
+	left := map[*RetryJob]bool{} // not listed
+	for site, line := range d.retryLine {
+		if len(line) > retriesListed {
+			more[site] = len(line) - retriesListed
+			for _, j := range line[retriesListed:] {
+				left[j] = true
+			}
+		}
+	}
 	for k, j := range d.retryJobs {
 		if j.Finished != 0 && j.Finished < cut {
 			delete(d.retryJobs, k)
 			continue
 		}
-		out = append(out, *j)
+		if !left[j] {
+			out = append(out, *j)
+		}
 	}
-	slices.SortFunc(out, func(a, b RetryJob) int { return cmp.Compare(a.Started, b.Started) })
-	return out
+	slices.SortFunc(out, func(a, b RetryJob) int { return cmp.Compare(a.seq, b.seq) })
+	return out, more
 }

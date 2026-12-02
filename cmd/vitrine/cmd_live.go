@@ -496,16 +496,15 @@ Examples:
 		return err
 	}
 	var res struct {
-		Posts []download.FailedPost `json:"posts"`
+		Posts   []download.FailedPost `json:"posts"`
+		Reasons map[string]int        `json:"reasons"` // all of them (posts: the newest of each)
 	}
 	if err := l.get(ctx, "/api/failed-posts", &res); err != nil {
 		return err
 	}
-	// The posts an action names: "all", or a site and its posts.
+	all := len(rest) == 1 && rest[0] == "all"
+	// The posts an action names: a site and its posts.
 	pick := func() ([]download.FailedPost, error) {
-		if len(rest) == 1 && rest[0] == "all" {
-			return res.Posts, nil
-		}
 		if len(rest) < 2 {
 			return nil, fmt.Errorf("give a site and its post IDs, or all")
 		}
@@ -530,9 +529,27 @@ Examples:
 				fmt.Fprintf(stdout, "%26s%s\n", "", p.URL)
 			}
 		}
-		fmt.Fprintf(stdout, "%d failed posts\n", len(res.Posts))
+		total := 0
+		for _, n := range res.Reasons {
+			total += n
+		}
+		if total > len(res.Posts) {
+			fmt.Fprintf(stdout, "%d failed posts (the newest of each kind listed)\n", total)
+		} else {
+			fmt.Fprintf(stdout, "%d failed posts\n", total)
+		}
 		return nil
 	case "retry":
+		if all {
+			var out struct {
+				Retrying int `json:"retrying"`
+			}
+			if err := l.post(ctx, "/api/failed-posts/retry", map[string]any{"reason": download.AllFailed}, &out); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "retrying %d posts (vitrine queue shows them)\n", out.Retrying)
+			return nil
+		}
 		list, err := pick()
 		if err != nil {
 			return err
@@ -548,18 +565,22 @@ Examples:
 		fmt.Fprintf(stdout, "retrying %d posts (vitrine queue shows them)\n", started)
 		return nil
 	case "dismiss":
-		list, err := pick()
-		if err != nil {
-			return err
-		}
-		posts := make([]map[string]string, len(list))
-		for i, p := range list {
-			posts[i] = map[string]string{"site": p.Site, "post": strconv.FormatInt(p.Post, 10)}
+		body := map[string]any{"reason": download.AllFailed}
+		if !all {
+			list, err := pick()
+			if err != nil {
+				return err
+			}
+			posts := make([]map[string]string, len(list))
+			for i, p := range list {
+				posts[i] = map[string]string{"site": p.Site, "post": strconv.FormatInt(p.Post, 10)}
+			}
+			body = map[string]any{"posts": posts}
 		}
 		var out struct {
 			Dismissed int `json:"dismissed"`
 		}
-		if err := l.post(ctx, "/api/failed-posts/dismiss", map[string]any{"posts": posts}, &out); err != nil {
+		if err := l.post(ctx, "/api/failed-posts/dismiss", body, &out); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "dismissed %d posts\n", out.Dismissed)

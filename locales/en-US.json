@@ -1543,10 +1543,17 @@
     },
     "dismiss": "Dismiss",
     "dismissAll": "Dismiss all",
+    "dismissManyTitle": {
+      "one": "Dismiss {n} failed file?",
+      "other": "Dismiss {n} failed files?"
+    },
+    "dismissManyBody": "Subscriptions don’t go back for them: only a new download that meets them tries them again. To get the files, use Retry all.",
+    "newestListed": "The newest {n} are listed; the buttons are for all of them.",
     "dismissTitle": "Take off the list (a later search can try it again)",
     "dismissPost": "Dismiss post {post}",
     "failedWhy": "Failed files: {reason}",
     "reason": {
+      "space": "The disk was full",
       "notFound": "Not on the site any more",
       "blocked": "Refused by the site",
       "connection": "Connection problems",
@@ -1554,6 +1561,7 @@
       "other": "Other"
     },
     "reasonHint": {
+      "space": "There was no room for these files. Try them again once there’s space.",
       "notFound": "The site deleted these posts or their files.",
       "blocked": "A login, Cloudflare or too many requests. Trying again later often works.",
       "connection": "The site or the network didn't answer in time. Trying again usually works.",

@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Fixed
+
+- **Thousands of failed files**: Failed files knew only the newest 500, so after a big failure (a full disk, say) Retry all and Dismiss all did 500 and the next 500 took their place, as if nothing had happened. It now shows how many there really are, and both buttons are for all of them. Files that failed because the disk was full have a group of their own.
+
 ## 1.7.1 - 2026-12-02
 
 ### Improved

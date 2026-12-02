@@ -102,8 +102,9 @@ func (s *Server) listDownloads(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	retries, retriesMore := s.dl.Retries()
 	writeJSON(w, http.StatusOK, map[string]any{"sites": on, "sites_off": off, "sites_paused": paused, "searches": orEmpty(list), "subscriptions": orEmpty(subs),
-		"groups": groups, "refresh": orEmpty(refresh), "retries": s.dl.Retries(), "counting": orEmpty(s.dl.Counting()), "disk_full": s.dl.DiskFull()})
+		"groups": groups, "refresh": orEmpty(refresh), "retries": retries, "retries_more": retriesMore, "counting": orEmpty(s.dl.Counting()), "disk_full": s.dl.DiskFull()})
 }
 
 // countDownloads: POST /api/downloads/count {ids?} -> {counting: n} - asks the sites how many posts the waiting
@@ -296,27 +297,36 @@ func (s *Server) failedPosts(w http.ResponseWriter, r *http.Request) {
 	if !s.needDL(w) {
 		return
 	}
-	list, err := s.dl.FailedPosts(r.Context())
+	list, counts, err := s.dl.FailedPosts(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"posts": orEmpty(list)})
+	writeJSON(w, http.StatusOK, map[string]any{"posts": orEmpty(list), "reasons": counts})
 }
 
-// dismissPosts: POST /api/failed-posts/dismiss {posts: [{site, post}]} -> {dismissed}: off the list (a later search
-// that meets one tries it again).
+// dismissPosts: POST /api/failed-posts/dismiss {posts: [{site, post}]} or {reason, until?} (every one of a reason, or
+// "all", listed or not; until: those that failed by then) -> {dismissed}: off the list (a later search that meets one
+// tries it again).
 func (s *Server) dismissPosts(w http.ResponseWriter, r *http.Request) {
 	if !s.needDL(w) {
 		return
 	}
 	var req struct {
-		Posts []download.PostRef `json:"posts"`
+		Posts  []download.PostRef `json:"posts"`
+		Reason string             `json:"reason"`
+		Until  int64              `json:"until"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	n, err := s.dl.DismissFailed(r.Context(), req.Posts)
+	var n int
+	var err error
+	if req.Reason != "" {
+		n, err = s.dl.DismissReason(r.Context(), req.Reason, req.Until)
+	} else {
+		n, err = s.dl.DismissFailed(r.Context(), req.Posts)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -325,16 +335,28 @@ func (s *Server) dismissPosts(w http.ResponseWriter, r *http.Request) {
 }
 
 // retryPost: POST /api/failed-posts/retry {site, post} -> {outcome, error?}:
-// one failed post tried again now.
+// one failed post tried again now. {reason, until?} (as dismissPosts) -> {retrying: n}: every one of them, in the
+// background.
 func (s *Server) retryPost(w http.ResponseWriter, r *http.Request) {
 	if !s.needDL(w) {
 		return
 	}
 	var req struct {
-		Site string `json:"site"`
-		Post int64  `json:"post,string"` // as text (see download.FailedPost)
+		Site   string `json:"site"`
+		Post   int64  `json:"post,string"` // as text (see download.FailedPost)
+		Reason string `json:"reason"`
+		Until  int64  `json:"until"`
 	}
 	if !decode(w, r, &req) {
+		return
+	}
+	if req.Reason != "" {
+		n, err := s.dl.RetryReason(r.Context(), req.Reason, req.Until)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]int{"retrying": n})
 		return
 	}
 	// In the background (the page shows it in its site's queue, with its progress, and its result): at once.

@@ -110,7 +110,7 @@ func TestFileMD5Checked(t *testing.T) {
 	if m, err := e.lib.FindMD5(ctx, want); err != nil || m.FileID == 0 {
 		t.Fatalf("file 4 kept garbled: %+v, %v", m, err)
 	}
-	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 1 || failed[0].Post != 2 || !strings.Contains(failed[0].Error, "md5") {
+	if failed, _, _ := e.dl.FailedPosts(ctx); len(failed) != 1 || failed[0].Post != 2 || !strings.Contains(failed[0].Error, "md5") {
 		t.Fatalf("failed: %+v", failed)
 	}
 }
@@ -158,7 +158,7 @@ func TestRetryFailedPost(t *testing.T) {
 	if s, _ := e.dl.Get(ctx, id); s.Failed != 1 {
 		t.Fatalf("search: %+v", s)
 	}
-	failed, err := e.dl.FailedPosts(ctx)
+	failed, _, err := e.dl.FailedPosts(ctx)
 	if err != nil || len(failed) != 1 || failed[0].Post != 2 || failed[0].Site != "fake" || failed[0].Query != "common" || failed[0].Error == "" || failed[0].URL == "" {
 		t.Fatalf("failed posts: %+v, %v", failed, err)
 	}
@@ -169,7 +169,7 @@ func TestRetryFailedPost(t *testing.T) {
 	if err != nil || outcome != "downloaded" {
 		t.Fatalf("retry: %q, %v", outcome, err)
 	}
-	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 0 {
+	if failed, _, _ := e.dl.FailedPosts(ctx); len(failed) != 0 {
 		t.Fatalf("still listed: %+v", failed)
 	}
 }
@@ -262,13 +262,13 @@ func TestStartRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if r := e.dl.Retries(); len(r) != 1 || r[0].Finished != 0 || r[0].Query != "common" {
+	if r := listRetries(e); len(r) != 1 || r[0].Finished != 0 || r[0].Query != "common" {
 		t.Fatalf("while running: %+v", r)
 	}
 	close(hold)
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		r := e.dl.Retries()
+		r := listRetries(e)
 		if len(r) == 1 && r[0].Finished != 0 {
 			if r[0].Outcome != "downloaded" || r[0].Error != "" {
 				t.Fatalf("result: %+v", r[0])
@@ -300,7 +300,7 @@ func TestRetriesTakeTurns(t *testing.T) {
 	e.fb.mu.Unlock()
 	e.dl.Add(ctx, "fake", "common", 0)
 	e.dl.RunQueue(ctx, "fake")
-	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 5 {
+	if failed, _, _ := e.dl.FailedPosts(ctx); len(failed) != 5 {
 		t.Fatalf("failed posts: %d", len(failed))
 	}
 	holds := map[int64]chan struct{}{}
@@ -317,7 +317,7 @@ func TestRetriesTakeTurns(t *testing.T) {
 		time.Sleep(5 * time.Millisecond) // (pressed one after another)
 	}
 	waiting := func() (n int, first int64) {
-		for _, r := range e.dl.Retries() {
+		for _, r := range listRetries(e) {
 			if r.Waiting {
 				n++
 			} else if r.Finished == 0 && first == 0 {
@@ -332,13 +332,13 @@ func TestRetriesTakeTurns(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("not taking turns: %+v", e.dl.Retries())
+			t.Fatalf("not taking turns: %+v", listRetries(e))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	for _, r := range e.dl.Retries() {
+	for _, r := range listRetries(e) {
 		if r.Waiting != (r.Post > retryAtOnce) {
-			t.Fatalf("not in the order pressed: %+v", e.dl.Retries())
+			t.Fatalf("not in the order pressed: %+v", listRetries(e))
 		}
 	}
 	for _, h := range holds {
@@ -346,7 +346,7 @@ func TestRetriesTakeTurns(t *testing.T) {
 	}
 	for {
 		done := 0
-		for _, r := range e.dl.Retries() {
+		for _, r := range listRetries(e) {
 			if r.Finished != 0 {
 				if r.Outcome != "downloaded" || r.Waiting {
 					t.Fatalf("result: %+v", r)
@@ -358,7 +358,7 @@ func TestRetriesTakeTurns(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("not finished: %+v", e.dl.Retries())
+			t.Fatalf("not finished: %+v", listRetries(e))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -375,14 +375,14 @@ func TestDismissFailedPosts(t *testing.T) {
 	e.fb.mu.Unlock()
 	e.dl.Add(ctx, "fake", "common", 0)
 	e.dl.RunQueue(ctx, "fake")
-	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 1 {
+	if failed, _, _ := e.dl.FailedPosts(ctx); len(failed) != 1 {
 		t.Fatalf("failed posts: %+v", failed)
 	}
 	n, err := e.dl.DismissFailed(ctx, []PostRef{{Site: "fake", Post: 3}, {Site: "fake", Post: 2}, {Site: "nowhere", Post: 2}})
 	if err != nil || n != 1 {
 		t.Fatalf("dismissed %d, %v (want 1: post 3 didn't fail, nowhere isn't a site)", n, err)
 	}
-	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 0 {
+	if failed, _, _ := e.dl.FailedPosts(ctx); len(failed) != 0 {
 		t.Fatalf("still listed: %+v", failed)
 	}
 	// Met again by a search: tried again (the site answers now).

@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  import type { DownloadsAnswer, FailedPost as Failed } from '../lib/api';
+  import type { DownloadsAnswer, FailedPosts as Failed } from '../lib/api';
   import { marquee } from '../lib/marquee';
   // The page's last answer this session: shown at once when the page opens again while the next comes (2026-10-31;
   // before, the page could show no queue or subs for several seconds until they loaded in).
-  let kept: { res: DownloadsAnswer; failed: Failed[] } | null = null;
+  let kept: { res: DownloadsAnswer; failed: Failed } | null = null;
 </script>
 
 <script lang="ts">
@@ -19,7 +19,7 @@
   import { read, readJSON, write, writeJSON } from '../lib/storage';
   import { ownFavorites, favoritesSearch } from '../lib/siteSearch';
   import Stack from '../components/Stack.svelte';
-  import { api, type DiskFull, type DownloadSearch, type RefreshStatus, type Subscription, type SubGroup, type FailedPost, type RetryJob, type SubLook, type SubPic } from '../lib/api';
+  import { api, type DiskFull, type DownloadSearch, type RefreshStatus, type Subscription, type SubGroup, type FailedPost, type FailedPosts, type FailedReason, type RetryJob, type SubLook, type SubPic } from '../lib/api';
   import SiteIcon from '../components/SiteIcon.svelte';
   import { subNames } from '../lib/subNames.svelte';
   import { subTags } from '../lib/subTags.svelte';
@@ -453,7 +453,7 @@
   // until the app restarted - any tab, 1.2.0 on).
   let countingSites = $state<string[]>([]);
 
-  function show(res: DownloadsAnswer, failed: FailedPost[]) {
+  function show(res: DownloadsAnswer, failed: FailedPosts) {
     sites = res.sites;
     sitesOff = res.sites_off ?? [];
     sitesPaused = res.sites_paused ?? {};
@@ -464,8 +464,10 @@
     subs = res.subscriptions;
     groups = res.groups ?? [];
     refreshStatus = res.refresh;
-    failedPosts = failed;
+    failedPosts = failed.posts;
+    failedCounts = failed.reasons;
     retries = res.retries ?? [];
+    retriesMore = res.retries_more ?? {};
     countingSites = res.counting ?? [];
   }
 
@@ -478,8 +480,8 @@
       const [res, failed] = await Promise.all([api.downloads(), api.failedPosts()]);
       if (n < shown || at !== changes) return;
       shown = n;
-      show(res, failed.posts);
-      kept = { res, failed: failed.posts };
+      show(res, failed);
+      kept = { res, failed };
       loaded = true;
       subNames.set(subs); // (a "found by" chip's words in the library)
       subTags.set(subs); // (the bells on tags)
@@ -655,7 +657,9 @@
 
   /** Every failed download tries again, each from where it stopped. */
   // ---- Failed files: posts whose file couldn't be brought in, each tried again on its own.
+  // (the newest of each reason; failedCounts: all of them. Those being tried again aren't among them)
   let failedPosts = $state<FailedPost[]>([]);
+  let failedCounts = $state<FailedPosts['reasons']>({});
   const postKey = (f: { site: string; post: string }) => f.site + ':' + f.post;
   const outcomes = new Set(['downloaded', 'already', 'deleted', 'skipped', 'blacklisted', 'too big', 'too old']);
   const outcomeWord = (o: string) => (outcomes.has(o) ? t(`downloads.outcome.${o.replace(' ', '_')}`) : o);
@@ -663,9 +667,10 @@
   // ---- Retries: a failed post tried again runs in the background - in its site's queue, with its progress, then
   // its result for a moment (back in Failed files with why, if it failed again).
   let retries = $state<RetryJob[]>([]);
+  let retriesMore = $state<Record<string, number>>({}); // waiting besides those listed, by site (a Retry all of thousands)
   const RESULT_MS = 6000;
   let retriesShown = $derived(retries.filter((r) => !r.finished || now - r.finished < RESULT_MS));
-  let retryingKeys = $derived(new Set(retries.filter((r) => !r.finished).map(postKey)));
+  let retryingCount = $derived(retries.filter((r) => !r.finished).length + Object.values(retriesMore).reduce((a, b) => a + b, 0));
   const mine = new Set<string>(); // started from this page: its result gets a notice
   const announced = new Set<string>();
   // The last answer this session, at once (the page asks for a new one as it opens).
@@ -761,7 +766,8 @@
   let kindCounts = $derived.by(() => {
     const all = queues.flatMap((q) => q.list);
     const checks = all.filter(isCheck).length;
-    return { all: all.length + retriesShown.length, downloads: all.length - checks + retriesShown.length, checks };
+    const again = retriesShown.length + Object.values(retriesMore).reduce((a, b) => a + b, 0);
+    return { all: all.length + again, downloads: all.length - checks + again, checks };
   });
   // The searches asked about already (once each). (countingSites: before show(), which a return to the page runs at once.)
   const countAsked = new Set<number>();
@@ -957,9 +963,9 @@
   }
 
   // ---- The summary at the top: what's going on, each part a link to where it is.
-  let runningCount = $derived(searches.filter((s) => s.state === 'running' && !sitesPaused[s.site]).length + retriesShown.filter((r) => !r.finished).length);
+  let runningCount = $derived(searches.filter((s) => s.state === 'running' && !sitesPaused[s.site]).length + retryingCount);
   let waitingCount = $derived(searches.filter((s) => s.state === 'queued' || s.state === 'paused' || (s.state === 'running' && !!sitesPaused[s.site])).length);
-  let failedFileCount = $derived(failedPosts.filter((f) => !retryingKeys.has(postKey(f))).length);
+  let failedFileCount = $derived(Object.values(failedCounts).reduce((a, b) => a + b, 0));
   let nextCheckAt = $derived(subs.filter((s) => !s.paused && !s.check && !sitesOff.includes(s.site)).reduce((m, s) => Math.min(m, s.next_check_at), Infinity));
   let tagsDue = $derived(refreshStatus.reduce((n, r) => n + r.due, 0));
   let pausedSiteIds = $derived(Object.keys(sitesPaused).sort((a, b) => siteLabel(a).localeCompare(siteLabel(b))));
@@ -976,36 +982,42 @@
     if (attentionOnly && attentionCount === 0) attentionOnly = false; // (all seen to)
   });
 
-  // ---- Failed files grouped by why (from the error's words): each reason its own stack, Retry all and Dismiss all.
-  type Reason = 'notFound' | 'blocked' | 'connection' | 'file' | 'other';
-  const reasonOrder: Reason[] = ['notFound', 'blocked', 'connection', 'file', 'other'];
-  function reasonOf(error = ''): Reason {
-    if (/\b(404|410)\b|not found|no longer|gone from|was deleted|removed/i.test(error)) return 'notFound';
-    if (/cloudflare|\b(401|403|429)\b|forbidden|too many|captcha|rate.?limit|denied|login/i.test(error)) return 'blocked';
-    if (/timeout|timed out|deadline|connection|reset|refused|\beof\b|tls|no such host|dns|unreachable|\b5\d\d\b|i\/o|network|broken pipe/i.test(error)) return 'connection';
-    if (/size|checksum|md5|hash|decode|corrupt|damaged|unsupported|probe|ffmpeg|vips|truncated|empty file/i.test(error)) return 'file';
-    return 'other';
-  }
-  let failedReasons = $derived.by(() => {
-    const m = new Map<Reason, FailedPost[]>();
-    for (const f of failedPosts) if (!retryingKeys.has(postKey(f))) m.set(reasonOf(f.error), [...(m.get(reasonOf(f.error)) ?? []), f]);
-    return reasonOrder.filter((r) => m.has(r)).map((reason) => ({ reason, list: m.get(reason)! }));
-  });
-  async function retryPosts(list: FailedPost[]) {
-    for (const f of list) mine.add(postKey(f));
-    const results = await Promise.allSettled(list.map((f) => api.retryPost(f.site, f.post)));
-    const ok = results.filter((r) => r.status === 'fulfilled').length;
-    if (ok) toasts.show(t('downloads.retryingPosts', { n: ok }), { cat: 'retrying', kind: 'info' });
+  // ---- Failed files grouped by why (the server's reason, download.FailedReason): each its own stack of the newest,
+  // with how many there are. Retry all and Dismiss all are for every one of them, listed or not (2026-12-02).
+  const reasonOrder: FailedReason[] = ['space', 'notFound', 'blocked', 'connection', 'file', 'other'];
+  type ReasonGroup = { reason: FailedReason; list: FailedPost[]; n: number };
+  let failedReasons = $derived<ReasonGroup[]>(
+    reasonOrder
+      .map((reason) => {
+        const list = failedPosts.filter((f) => f.reason === reason);
+        return { reason, list, n: Math.max(list.length, failedCounts[reason] ?? 0) };
+      })
+      .filter((g) => g.list.length),
+  );
+  async function retryReason(g: ReasonGroup) {
+    if (g.n === 1) return retryPost(g.list[0]);
+    await attempt(async () => {
+      const { retrying } = await api.retryReason(g.reason, g.list[0].at); // (the newest: what's shown, nothing since)
+      toasts.show(t('downloads.retryingPosts', { n: retrying }), { cat: 'retrying', kind: 'info' });
+    });
     await refresh();
   }
-  async function dismissPosts(list: FailedPost[]) {
+  async function dismissReason(g: ReasonGroup) {
+    if (g.n === 1) return dismissPost(g.list[0]);
+    // More than the page shows: asked first (a subscription's check doesn't go back for them).
+    if (g.n > g.list.length && !(await confirmAction({ title: t('downloads.dismissManyTitle', { n: g.n }), body: t('downloads.dismissManyBody'), action: t('downloads.dismissAll'), icon: 'close' }))) return;
     await attempt(async () => {
-      const { dismissed } = await api.dismissPosts(list.map((f) => ({ site: f.site, post: f.post })));
-      const gone = new Set(list.map(postKey));
-      failedPosts = failedPosts.filter((f) => !gone.has(postKey(f)));
+      const { dismissed } = await api.dismissReason(g.reason, g.list[0].at);
       toasts.show(t('downloads.dismissed', { n: dismissed }), { cat: 'downloadsMisc', kind: 'removed' });
     });
-    refresh();
+    await refresh();
+  }
+  async function dismissPost(f: FailedPost) {
+    await attempt(async () => {
+      const { dismissed } = await api.dismissPosts([{ site: f.site, post: f.post }]);
+      toasts.show(t('downloads.dismissed', { n: dismissed }), { cat: 'downloadsMisc', kind: 'removed' });
+    });
+    await refresh();
   }
 
   // ---- Finished: today's, then the earlier ones folded away (remembered on this device).
@@ -2068,7 +2080,7 @@
           {#each queueSites as q (q.site)}
             {@const key = 'queue:' + q.site}
             <div class="site-block queue-site" animate:moved transition:reveal>
-              {@render stackHead(key, q.site, q.entries.length, q.entries.length > 1, t('downloads.queueWaits'))}
+              {@render stackHead(key, q.site, q.entries.length + (queueKind === 'checks' ? 0 : (retriesMore[q.site] ?? 0)), q.entries.length > 1, t('downloads.queueWaits'))}
               <Stack
                 items={q.entries}
                 key={entryKey}
@@ -2299,7 +2311,7 @@
     {:else}
       <div class="panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" in:panelIn out:panelOut>
         <!-- Failed files, grouped by why: each reason a stack of its own, with Retry all and Dismiss all. -->
-        {#if failedPosts.length}
+        {#if failedPosts.length || retryingCount}
           <section class="card" id="dl-failed" transition:reveal>
             <div class="card-head">
               <h2>{t('downloads.failedFiles')}</h2>
@@ -2311,21 +2323,21 @@
                 <div class="reason-head">
                   <div class="reason-title">
                   <h3 class="site-head">
-                    {#if g.list.length > 1}
+                    {#if g.n > 1}
                       <button class="site-fold" class:open={!!unfolded[key]} aria-expanded={!!unfolded[key]} aria-label={t(unfolded[key] ? 'downloads.foldName' : 'downloads.unfoldName', { name: t(`downloads.reason.${g.reason}`) })} onclick={() => (unfolded[key] = !unfolded[key])}>
                         <Icon name="right" size={16} />
                         <span class="site-name">{t(`downloads.reason.${g.reason}`)}</span>
-                        <span class="count">{g.list.length}</span>
+                        <span class="count">{num(g.n)}</span>
                       </button>
                     {:else}
                       <span class="site-label"><span class="site-name">{t(`downloads.reason.${g.reason}`)}</span></span>
                     {/if}
                   </h3>
-                  <p class="hint small reason-hint">{t(`downloads.reasonHint.${g.reason}`)}</p>
+                  <p class="hint small reason-hint">{t(`downloads.reasonHint.${g.reason}`)}{#if g.n > g.list.length}{' '}{t('downloads.newestListed', { n: num(g.list.length) })}{/if}</p>
                   </div>
                   <div class="reason-acts">
-                    <button class="quiet small" onclick={() => retryPosts(g.list)}><Icon name="retry" size={14} /> {g.list.length > 1 ? t('downloads.retryAll') : t('downloads.retry')}</button>
-                    <button class="quiet small" onclick={() => dismissPosts(g.list)} title={t('downloads.dismissTitle')}>{g.list.length > 1 ? t('downloads.dismissAll') : t('downloads.dismiss')}</button>
+                    <button class="quiet small" onclick={() => retryReason(g)}><Icon name="retry" size={14} /> {g.n > 1 ? t('downloads.retryAll') : t('downloads.retry')}</button>
+                    <button class="quiet small" onclick={() => dismissReason(g)} title={t('downloads.dismissTitle')}>{g.n > 1 ? t('downloads.dismissAll') : t('downloads.dismiss')}</button>
                   </div>
                 </div>
                 <Stack items={g.list} key={postKey} bind:open={() => !!unfolded[key], (v) => (unfolded[key] = v)} label={t('downloads.failedWhy', { reason: t(`downloads.reason.${g.reason}`) })}>
@@ -2345,7 +2357,7 @@
                       <div class="acts">
                         <button class="icon" onclick={() => retryPost(f)} aria-label={t('downloads.retryPost', { post: String(f.post) })} title={t('downloads.retry')}
                           ><Icon name="retry" size={18} /></button>
-                        <button class="icon" onclick={() => dismissPosts([f])} aria-label={t('downloads.dismissPost', { post: String(f.post) })} title={t('downloads.dismissTitle')}
+                        <button class="icon" onclick={() => dismissPost(f)} aria-label={t('downloads.dismissPost', { post: String(f.post) })} title={t('downloads.dismissTitle')}
                           ><Icon name="close" size={18} /></button>
                       </div>
                     </div>
