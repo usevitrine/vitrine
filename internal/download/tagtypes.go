@@ -245,6 +245,7 @@ func (d *Downloader) lookupPost(ctx context.Context, st *Site, postID int64, fil
 // back-to-back lookups.
 const (
 	backgroundPause   = 6 * time.Second
+	behindPause       = 3 * time.Second // tag refreshes with more due than a batch (2026-12-02)
 	backgroundBackoff = 15 * time.Minute
 )
 
@@ -265,12 +266,14 @@ func (d *Downloader) background(ctx context.Context, site string) {
 		}
 	}()
 	for ctx.Err() == nil {
+		pause := backgroundPause
 		more, err := d.LearnTypes(ctx, site)
 		if err == nil && more {
 			learned++
 		} else if err == nil {
 			if more, err = d.FixPosted(ctx, site); err == nil && !more {
 				more, err = d.RefreshDue(ctx, site)
+				pause = st.refreshPause()
 			}
 			if more {
 				refreshed++
@@ -291,7 +294,7 @@ func (d *Downloader) background(ctx context.Context, site string) {
 			d.log.Info("background work", "site", site, "types_looked_up", learned, "refreshed", refreshed)
 		}
 		select {
-		case <-time.After(backgroundPause):
+		case <-time.After(pause):
 		case <-ctx.Done():
 		}
 	}

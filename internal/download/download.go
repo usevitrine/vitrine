@@ -72,6 +72,11 @@ type Site struct {
 	// none. Used by the site's worker only.
 	typeTags      []int64
 	typesIdleTill time.Time
+	// RefreshDue's next posts (found a batch at a time), whether there were more than a batch, and the refreshes asked
+	// for by hand it knows of (Downloader.refreshAsked). Used by the site's worker only.
+	refreshDue    []duePost
+	refreshBehind bool
+	refreshAsked  int64
 }
 
 // Downloader runs the queues.
@@ -129,15 +134,16 @@ type Downloader struct {
 	// answer is given at once - an older one while the next is worked out in the background (busy) - so no request waits
 	// for the count (2026-10-31: the Downloads page took a long time to load - 4.7 s every half minute on a 680k-file
 	// library). gen: bumped by Refresh now (a background count from before it isn't kept).
-	statusMu    sync.Mutex
-	refreshAt   time.Time
-	refreshOut  []RefreshStatus
-	refreshBusy bool
-	refreshGen  int
-	foundMu     sync.Mutex
-	foundAt     time.Time
-	foundOut    map[int64]int64
-	foundBusy   bool
+	statusMu     sync.Mutex
+	refreshAt    time.Time
+	refreshOut   []RefreshStatus
+	refreshBusy  bool
+	refreshGen   int
+	refreshAsked atomic.Int64 // goes up when posts are made due by hand: the batches in hand are found again
+	foundMu      sync.Mutex
+	foundAt      time.Time
+	foundOut     map[int64]int64
+	foundBusy    bool
 
 	runCtx  context.Context               // Run's context (sites installed later start their worker in it)
 	cancels map[string]context.CancelFunc // stops a site's worker

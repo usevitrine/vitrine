@@ -251,3 +251,65 @@ func TestRefreshFillsUploadTime(t *testing.T) {
 		t.Fatalf("upload time %d, want %d", posted, postedAt(2).UnixMilli())
 	}
 }
+
+// Due posts are found a batch at a time: all get their turn, one read meanwhile isn't read again, one asked for by hand
+// goes before the batch in hand, and a full batch (the refresh is behind) shortens the pause.
+func TestRefreshBatch(t *testing.T) {
+	e := newEnv(t, 25)
+	ctx := context.Background()
+	advance := e.clockAt(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
+	e.dl.Add(ctx, "fake", "common", 0)
+	if err := e.dl.RunQueue(ctx, "fake"); err != nil {
+		t.Fatal(err)
+	}
+	st := e.dl.Site("fake")
+	advance(200 * 24 * time.Hour)
+	next := func() {
+		t.Helper()
+		if more, err := e.dl.RefreshDue(ctx, "fake"); !more || err != nil {
+			t.Fatalf("refresh: %v %v", more, err)
+		}
+	}
+	next()
+	if len(st.refreshDue) != 23 || st.refreshBehind || st.refreshPause() != backgroundPause {
+		t.Fatalf("%d in hand, behind %v", len(st.refreshDue), st.refreshBehind)
+	}
+	// One of them read by hand meanwhile: passed over.
+	read := st.refreshDue[0]
+	if _, _, err := e.dl.RefreshFile(ctx, read.file); err != nil {
+		t.Fatal(err)
+	}
+	calls := e.fb.apiCalls
+	next()
+	if e.fb.apiCalls-calls != 1 || len(st.refreshDue) != 21 {
+		t.Fatalf("%d requests, %d in hand", e.fb.apiCalls-calls, len(st.refreshDue))
+	}
+	// Asked for by hand: first, before the rest of the batch.
+	last := st.refreshDue[len(st.refreshDue)-1]
+	if _, err := e.dl.ScheduleRefresh(ctx, []uint32{last.file}); err != nil {
+		t.Fatal(err)
+	}
+	next()
+	var seen int64
+	e.db.R.QueryRow("SELECT seen_at FROM seen_posts WHERE post_id = ?", last.post).Scan(&seen)
+	if seen != e.dl.now().UnixMilli() {
+		t.Fatal("the post asked for by hand waits behind the batch")
+	}
+	n := 0
+	for ; ; n++ {
+		more, err := e.dl.RefreshDue(ctx, "fake")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			break
+		}
+	}
+	if n != 20 {
+		t.Fatalf("%d more refreshed, want 20", n)
+	}
+	st.refreshBehind = true
+	if st.refreshPause() != behindPause {
+		t.Fatal("behind, yet the usual pause")
+	}
+}

@@ -42,6 +42,17 @@ func (d *Downloader) dueArgs(st *Site) []any {
 	return []any{st.ID, d.now().UnixMilli(), refreshMin.Milliseconds(), refreshMax.Milliseconds()}
 }
 
+// refreshBatch is how many due posts are found at once, the most overdue first (2026-12-02): finding them reads every
+// post of the site - 2 to 3 s with 1.6 million, and it was done again for each single post, so a refresh that should
+// have taken 6 s took 9 to 15 and more posts came due than were read.
+const refreshBatch = 500
+
+// duePost is a post due for a refresh (Site.refreshDue).
+type duePost struct {
+	post int64
+	file uint32
+}
+
 // RefreshDue refreshes the site's most overdue post, if one is due. It
 // reports whether there was one.
 func (d *Downloader) RefreshDue(ctx context.Context, site string) (bool, error) {
@@ -49,19 +60,67 @@ func (d *Downloader) RefreshDue(ctx context.Context, site string) (bool, error) 
 	if !ok {
 		return false, fmt.Errorf("%w: %q", ErrUnknownSite, site)
 	}
-	var postID int64
-	var fileID uint32
-	var due int64
-	err := d.db.R.QueryRowContext(ctx, "SELECT * FROM ("+dueSQL+") WHERE due <= ?2 ORDER BY due LIMIT 1",
-		d.dueArgs(st)...).Scan(&postID, &fileID, &due)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	if gen := d.refreshAsked.Load(); gen != st.refreshAsked { // (posts asked for by hand since: they go first)
+		st.refreshAsked, st.refreshDue = gen, nil
 	}
+	for ctx.Err() == nil {
+		if len(st.refreshDue) == 0 {
+			if err := d.findDue(ctx, st); err != nil {
+				return false, err
+			}
+			if len(st.refreshDue) == 0 {
+				return false, nil
+			}
+		}
+		// Still due? (read meanwhile by a search or by hand, or its file deleted: the next)
+		p := st.refreshDue[0]
+		var due bool
+		err := d.db.R.QueryRowContext(ctx, "SELECT due <= ?2 FROM ("+dueSQL+" AND sp.post_id = ?5)", append(d.dueArgs(st), p.post)...).Scan(&due)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, fmt.Errorf("download: %w", err)
+		}
+		if !due {
+			st.refreshDue = st.refreshDue[1:]
+			continue
+		}
+		if _, err := d.refreshPost(ctx, st, p.post, p.file); err != nil {
+			return true, err // (it stays first: tried again after the back-off)
+		}
+		st.refreshDue = st.refreshDue[1:]
+		return true, nil
+	}
+	return false, ctx.Err()
+}
+
+// findDue finds the site's next refreshBatch due posts. A full batch means the refresh is behind (see refreshPause).
+func (d *Downloader) findDue(ctx context.Context, st *Site) error {
+	rows, err := d.db.R.QueryContext(ctx, "SELECT post_id, file_id FROM ("+dueSQL+") WHERE due <= ?2 ORDER BY due LIMIT ?5",
+		append(d.dueArgs(st), refreshBatch)...)
 	if err != nil {
-		return false, fmt.Errorf("download: %w", err)
+		return fmt.Errorf("download: %w", err)
 	}
-	_, err = d.refreshPost(ctx, st, postID, fileID)
-	return true, err
+	defer rows.Close()
+	var list []duePost
+	for rows.Next() {
+		var p duePost
+		if err := rows.Scan(&p.post, &p.file); err != nil {
+			return fmt.Errorf("download: %w", err)
+		}
+		list = append(list, p)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+	st.refreshDue, st.refreshBehind = list, len(list) == refreshBatch
+	return nil
+}
+
+// refreshPause is the wait after a tag refresh: shorter while the site's refresh is behind.
+func (st *Site) refreshPause() time.Duration {
+	if st.refreshBehind {
+		return behindPause
+	}
+	return backgroundPause
 }
 
 // RefreshStatus is how far a site's tag refresh is.
@@ -150,6 +209,7 @@ func (d *Downloader) ScheduleRefresh(ctx context.Context, files []uint32) (int, 
 		k, _ := res.RowsAffected()
 		n += int(k)
 	}
+	d.refreshAsked.Add(1)
 	d.statusMu.Lock()
 	d.refreshOut = nil // (counted again: these are due now - and a count from before, in the background, isn't kept)
 	d.refreshGen++
@@ -197,6 +257,7 @@ func (d *Downloader) RefreshFile(ctx context.Context, file uint32) (found, queue
 			if _, err := d.db.W.ExecContext(ctx, "UPDATE seen_posts SET seen_at = 0 WHERE site_id = ? AND post_id = ?", st.ID, p.id); err != nil {
 				return found, queued, fmt.Errorf("download: %w", err)
 			}
+			d.refreshAsked.Add(1)
 			queued++
 			continue
 		}
