@@ -3544,7 +3544,7 @@ test('downloads: on phones the summary is one row - too many for the width, it s
     body.searches = [{ ...base, id: 99001, query: 'sum_a', state: 'running' }, { ...base, id: 99002, query: 'sum_b', state: 'queued', handled: 0 }, { ...base, id: 99003, query: 'sum_c', state: 'queued', handled: 0 }];
     await r.fulfill({ response: res, json: body });
   });
-  await page.route('**/api/failed*', (r) => r.fulfill({ json: { posts: [{ site: 'safebooru', post: 1, query: 'sum_a', error: 'x', url: 'https://safebooru.org/1', at: Date.now() }] } }));
+  await page.route('**/api/failed*', (r) => r.fulfill({ json: { posts: [{ site: 'safebooru', post: 1, query: 'sum_a', error: 'x', url: 'https://safebooru.org/1', at: Date.now(), reason: 'other' }], reasons: { other: 1 } } }));
   await page.goto('/downloads');
   const sum = page.locator('.summary');
   await expect(sum.locator('.sum-item')).toHaveCount(4);
