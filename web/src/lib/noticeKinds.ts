@@ -19,6 +19,7 @@ export const noticeKinds: NoticeKind[] = [
   { id: 'blacklisted', group: 'downloader', mode: 'bell' },
   { id: 'paused', group: 'downloader', mode: 'bell' },
   { id: 'back', group: 'downloader', mode: 'bell' },
+  { id: 'disk', group: 'downloader', mode: 'bell' },
   // What was just done here.
   { id: 'deleted', group: 'library', mode: 'bell', undo: true },
   { id: 'tags', group: 'library', mode: 'bell', undo: true },

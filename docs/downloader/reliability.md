@@ -1,6 +1,6 @@
 # When sites misbehave
 
-Cloudflare and FlareSolverr, stalled and trickling downloads, files checked against the md5 the site gave, and the automatic pause of a site that stops answering.
+Cloudflare and FlareSolverr, stalled and trickling downloads, files checked against the md5 the site gave, the automatic pause of a site that stops answering, and the downloads waiting on a full disk.
 
 ## Cloudflare and FlareSolverr (2026-10-16)
 - Every site request goes through `plugin.Client.getWith`. A reply that is a Cloudflare challenge (403/503 with
@@ -125,3 +125,24 @@ each through the VPN) while the file held its connection, and most of a rule34 v
   constraint failed" while the trash was emptied): a post handled with a file that the trash then removed for good
   is recorded without it (`record` checks the file in its own transaction; no "found by" row) - the check goes on.
   Test: `TestRecordFileRemovedMeanwhile`.
+
+## A full disk pauses the downloads, not the posts (2026-12-02)
+The originals' disk filled up overnight: every post whose file hit it failed ("store: open .../tmp/put-N: no space left
+on device", each after its file retries) and went to Failed files - over a thousand, to be retried by hand once there
+was space. Now (`download/diskfull.go`):
+- A write that fails for want of space (`diskfree.IsFull`: ENOSPC or EDQUOT; on Windows ERROR_DISK_FULL /
+  ERROR_HANDLE_DISK_FULL) isn't tried again file after file (`mayPass`, nor the post's alternative files), and the post
+  isn't recorded: the downloader notes the disk full (`noteDiskFull`: the folder from the error's path, the free space
+  there) and every site's downloads wait - a running search stops starting posts and stays running (it carries on from
+  that post, like a paused site), `RunQueue` starts nothing, and a retry waits (listed as waiting) and is tried again
+  after.
+- The free space is looked at again whenever a queue would start (each site's worker, about every minute; the
+  Downloads page's poll too; at most every 5 s): with `diskSpare` (1 GB) free they all carry on by themselves - every
+  site's queue woken. (No folder in the error: tried again after 10 minutes.)
+- Told once each way: the event `disk` (`First`: full, with the write's error; without: space again) - a bell notice
+  (kind `disk`, its latest replacing the one before) and a push notification under the "Problems" setting (tag `disk`,
+  no path or error in it). `GET /api/downloads` has `disk_full` ({since, path, free, need, reason}) while it waits; the
+  Downloads page shows it as a line at the top.
+- Posts that failed this way before stay in Failed files (Retry all - a few at a time per site, see
+  docs/downloader/downloads-and-subscriptions.md). Tests: `TestDiskFullWaits`, `TestDiskFullRetryWaits`,
+  `TestComposeDisk`, e2e "a full disk says so at the top".

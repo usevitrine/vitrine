@@ -14,7 +14,7 @@ import (
 
 // Event is something to tell the user about (the downloader's events).
 type Event struct {
-	Kind         string // "new" (a subscription's check found files), "failed", "done" (a search or a first check finished), "blacklisted", "paused" or "back" (a site stopped / started answering)
+	Kind         string // "new" (a subscription's check found files), "failed", "done" (a search or a first check finished), "blacklisted", "paused" or "back" (a site stopped / started answering), "disk" (the disk is full: First - or has space again)
 	Site         string // e.g. "safebooru.org"
 	Query        string
 	Subscription bool
@@ -66,7 +66,7 @@ func (n *Notifier) gather(events []Event) []Event {
 	kinds := map[string]bool{}
 	var out []Event
 	for _, e := range events {
-		if e.Kind == "paused" || e.Kind == "back" {
+		if e.Kind == "paused" || e.Kind == "back" || e.Kind == "disk" {
 			out = append(out, e)
 			continue
 		}
@@ -217,6 +217,14 @@ func Compose(events []Event, l i18n.Lang) []Message {
 	}
 	for _, e := range by["back"] {
 		out = append(out, Message{URL: "/downloads", Title: l.T("push.siteBack"), Body: l.T("push.siteBackBody"), Tag: siteTag(e.Site)})
+	}
+	// The disk full (every download waits), or space again: one notification, the latest.
+	if es := by["disk"]; len(es) > 0 {
+		if es[len(es)-1].First {
+			out = append(out, Message{URL: "/downloads", Title: l.T("push.diskFull"), Body: l.T("push.diskFullBody"), Tag: "disk"})
+		} else {
+			out = append(out, Message{URL: "/downloads", Title: l.T("push.diskBack"), Body: l.T("push.diskBackBody"), Tag: "disk"})
+		}
 	}
 	if es := by["blacklisted"]; len(es) > 0 {
 		// Files already in the library that got a blacklisted tag: the blacklist (Tags > Tag rules) shows them.

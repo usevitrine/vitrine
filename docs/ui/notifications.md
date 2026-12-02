@@ -161,6 +161,8 @@ A night away left dozens of push notifications and a 99+ bell: new files every h
   Opening Vitrine (signed in), and each return to the front, calls `POST /api/push/seen` (the counts start again)
   and closes Vitrine's notifications on that device (`push.opened` in lib/push.svelte).
 - **Site outages**: told only after 30 minutes down (docs/downloader/reliability.md, "Told once each way").
+- **A full disk** (2026-12-02): one notification, tag `disk`, full or space again - the latest (bell: one row, kind
+  `disk`; docs/downloader/reliability.md, "A full disk pauses the downloads").
 - **The bell** (server, `notices.replace`): a subscription's new files grow one unread notice (the newest, its count
   the sum) until the bell is read; a site's earlier going down or coming back is dropped for its latest (open pages
   read the list again: `forgets`). In the bell, new files from two or more subscriptions get a row in front with the

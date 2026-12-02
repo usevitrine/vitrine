@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/usevitrine/vitrine/internal/db"
+	"github.com/usevitrine/vitrine/internal/diskfree"
 	"github.com/usevitrine/vitrine/internal/library"
 	"github.com/usevitrine/vitrine/internal/media"
 	"github.com/usevitrine/vitrine/internal/plugin"
@@ -104,6 +105,8 @@ type Downloader struct {
 	jitter func() float64
 	// pageRetryWait: a search page that got no answer is asked again after this, twice this, ... (tests: shorter).
 	pageRetryWait time.Duration
+	// diskPoll: how often a retry waiting for space looks again (diskfull.go; tests: shorter).
+	diskPoll time.Duration
 	// pauseAfter: connection failures in a row that pause a site (Settings > Sites; 0 = never; -1: not set - the default).
 	pauseAfter int
 	// checksFirst: subscription checks go ahead of downloads in a site's queue, a running download stepping aside
@@ -148,10 +151,13 @@ type Downloader struct {
 	index       pluginIndex
 
 	mu        sync.Mutex
-	retrying  map[string]*retryCall    // failed posts being tried again (one at a time each: see RetryPost)
-	retryJobs map[string]*RetryJob     // ... in the background, and their results for a while (see StartRetry)
-	retrySem  map[string]chan struct{} // each site's turns for those (see retryAtOnce)
-	off       map[string]bool          // switched-off sites (see siteoff.go)
+	retrying  map[string]*retryCall            // failed posts being tried again (one at a time each: see RetryPost)
+	retryJobs map[string]*RetryJob             // ... in the background, and their results for a while (see StartRetry)
+	retrySem  map[string]chan struct{}         // each site's turns for those (see retryAtOnce)
+	disk      diskState                        // the downloads waiting for space (diskfull.go)
+	freeSpace func(dir string) (uint64, error) // tests: the free space (nil: the disk's own)
+	writeErr  func() error                     // tests: a file's write failing (a full disk)
+	off       map[string]bool                  // switched-off sites (see siteoff.go)
 	wakes     map[string]chan struct{}
 	stops     map[int64]bool     // searches asked to stop (paused or removed) before their next post
 	runs      map[int64]bool     // searches being worked now (run)
@@ -171,7 +177,7 @@ type Downloader struct {
 func New(ctx context.Context, lib *library.Library, d *db.DB, plugins map[string]plugin.Manifest,
 	secrets plugin.Secrets, log *slog.Logger) (*Downloader, error) {
 	sites := map[string]*Site{}
-	dl := &Downloader{lib: lib, db: d, log: log, jitter: rand.Float64, pageRetryWait: 3 * time.Second, pauseAfter: -1, siteDownloads: 1, asideEvery: 3 * time.Second, now: time.Now, wakes: map[string]chan struct{}{}, stops: map[int64]bool{}, runs: map[int64]bool{}, runSince: map[int64][2]int64{}, pageCancel: map[int64]context.CancelFunc{}, aside: map[int64]bool{}, due: make(chan struct{}, 1), off: map[string]bool{},
+	dl := &Downloader{lib: lib, db: d, log: log, jitter: rand.Float64, pageRetryWait: 3 * time.Second, diskPoll: 5 * time.Second, pauseAfter: -1, siteDownloads: 1, asideEvery: 3 * time.Second, now: time.Now, wakes: map[string]chan struct{}{}, stops: map[int64]bool{}, runs: map[int64]bool{}, runSince: map[int64][2]int64{}, pageCancel: map[int64]context.CancelFunc{}, aside: map[int64]bool{}, due: make(chan struct{}, 1), off: map[string]bool{},
 		retryWaits: []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour},
 		fileWaits:  []time.Duration{2 * time.Second, 10 * time.Second}, Solver: plugin.NewSolver()}
 	removed := dl.idList(ctx, "removedSites") // built-in sites the user removed
@@ -841,6 +847,9 @@ func (d *Downloader) runPage(ctx context.Context, st *Site, s *Search, posts []p
 			case ctx.Err() != nil || stop():
 				ending = "stop"
 				continue
+			case d.diskWaiting():
+				ending = "paused" // (the disk is full: no more posts start - the search carries on from here once there's space)
+				continue
 			case s.StopID > 0 && p.ID <= s.StopID && !favorites && s.pastStop >= s.StopDepth:
 				ending = "done" // reached the posts the last check had (and went as deep past them as asked)
 				continue
@@ -927,9 +936,9 @@ func (d *Downloader) runPage(ctx context.Context, st *Site, s *Search, posts []p
 		} else {
 			oldRun = 0
 		}
-		if r.err != nil && pausedBy(st, r.err) {
-			// The site stopped answering, or banned this address for a while (a gallery's page said so): not recorded
-			// as failed - the search carries on from this post when the site's pause ends.
+		if r.err != nil && (pausedBy(st, r.err) || d.noteDiskFull(r.err)) {
+			// The site stopped answering, or banned this address for a while (a gallery's page said so), or the disk is
+			// full: not recorded as failed - the search carries on from this post when the pause ends (there's space).
 			if ending == "" || ending == "done" || ending == "stop" {
 				ending = "paused"
 			}
@@ -1177,7 +1186,7 @@ type Event struct {
 	New          int    // files downloaded
 	Error        string // EventFailed: why
 	Tag          string // EventBlacklisted: the blacklist entry the file now matches
-	First        bool   // EventDone: a subscription's first check (its initial download); EventPaused: the site's own ban
+	First        bool   // EventDone: a subscription's first check (its initial download); EventPaused: the site's own ban; EventDisk: full (not: space again)
 	Pages        int    // a gallery site's: the pages brought in (New counts its galleries)
 	SearchID     int64  // the download it is about (0: none - a site's pause, a blacklisted tag)
 	SubID        int64  // the subscription it is about (0: none)
@@ -1188,6 +1197,7 @@ const (
 	EventFailed   = "failed" // a subscription check failed (the first time in a row) or a search stopped retrying
 	EventPaused   = "paused" // a site kept failing to answer: its downloads wait (Error: the last failure)
 	EventBack     = "back"   // a paused site answers again: its downloads carry on
+	EventDisk     = "disk"   // the disk is full: every download waits (First; Error: the write) - or has space again
 	EventDone     = "done"   // a search finished, or a subscription's first check (First)
 	// A file in the library got a blacklisted tag (a tag refresh, or the same
 	// file found on another site). New downloads never have one: they're skipped.
@@ -1543,7 +1553,7 @@ func (d *Downloader) handle(ctx context.Context, st *Site, p plugin.Post, bl *li
 		if err != nil && ctx.Err() != nil {
 			return Failed, 0, ctx.Err() // (stopped mid-file: fetched again on resume)
 		}
-		if err == nil || errors.Is(err, library.ErrDeleted) || i == len(urls)-1 {
+		if err == nil || errors.Is(err, library.ErrDeleted) || diskfree.IsFull(err) || i == len(urls)-1 {
 			break
 		}
 		d.log.Info("trying the next file for the post", "site", st.Client.Manifest().ID, "post", p.ID, "err", err)
@@ -1596,6 +1606,11 @@ func (d *Downloader) fetchFile(ctx context.Context, st *Site, u string, md5 [16]
 		if err == nil && maxBytes > 0 && size > maxBytes {
 			body.Close()
 			return f, modified, errTooBig // a download rule: known from the size before reading it
+		}
+		if err == nil && d.writeErr != nil {
+			if err = d.writeErr(); err != nil {
+				body.Close()
+			}
 		}
 		if err == nil {
 			if m, ok := body.(interface{ Modified() time.Time }); ok {
@@ -1684,8 +1699,9 @@ func mayPass(err error) bool {
 	switch {
 	case errors.As(err, &se):
 		return se.Code == http.StatusTooManyRequests || se.Code >= 500
+	// (a full disk: the downloads wait for space instead - diskfull.go)
 	case errors.Is(err, plugin.ErrNotAFile), errors.Is(err, media.ErrUnsupported), errors.Is(err, library.ErrDeleted),
-		errors.Is(err, plugin.ErrCutShort): // (the same again from the start: no)
+		errors.Is(err, plugin.ErrCutShort), diskfree.IsFull(err): // (the same again from the start: no)
 		return false
 	}
 	return true // the connection dropped, a timeout, ...

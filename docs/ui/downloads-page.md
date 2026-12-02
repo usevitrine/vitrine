@@ -6,6 +6,8 @@ New download form, the queue and its stacks per site, subscriptions and groups, 
 - **Stopped sites first**: a site paused by itself (it kept failing to answer) is a banner at the top of the page, under
   the title - its address, "isn't answering - its downloads wait. Trying again at …", the last error, Try now. (The
   Paused chip stays by its name in the lists.)
+- **A full disk** (2026-12-02) is a line there too, before the sites: every download waits until 1 GB is free (how
+  much is free now), then carries on by itself; the failed write under it (docs/downloader/reliability.md).
 - **Summary** under New download: pill links, zeros left out - "N running", "N waiting", "N failed files" (red), "N
   subscriptions to look at" (yellow), the next check, "N posts to refresh"; each opens its tab and scrolls there ("to
   look at" also turns that filter on). Nothing at all: "Nothing going on". **Phones: one row** (2026-10-28: it

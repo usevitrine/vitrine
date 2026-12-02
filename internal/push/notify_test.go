@@ -219,7 +219,7 @@ func TestNotifierCountsSinceSeen(t *testing.T) {
 // another site's differs, and it never says the site.
 func TestComposeTags(t *testing.T) {
 	ms := Compose([]Event{{Kind: "new", New: 1}, {Kind: "failed"}, {Kind: "blacklisted"}, {Kind: "done", New: 1}, {Kind: "done", First: true, New: 1},
-		{Kind: "paused", Site: "safebooru.org"}, {Kind: "back", Site: "example.org"}}, en)
+		{Kind: "paused", Site: "safebooru.org"}, {Kind: "back", Site: "example.org"}, {Kind: "disk", First: true, Error: "no space left on device"}}, en)
 	tags := map[string]bool{}
 	for _, m := range ms {
 		if m.Tag == "" || tags[m.Tag] {
@@ -234,5 +234,17 @@ func TestComposeTags(t *testing.T) {
 	back := Compose([]Event{{Kind: "back", Site: "safebooru.org"}}, en)[0].Tag
 	if down != back {
 		t.Fatalf("a site's down and back: %q, %q", down, back)
+	}
+}
+
+// The disk full, then space again: one notification, the latest (its own tag), never the write's error.
+func TestComposeDisk(t *testing.T) {
+	full := Compose([]Event{{Kind: "disk", First: true, Error: "store: open /files/tmp/put-1: no space left on device"}}, en)
+	if len(full) != 1 || full[0].Title != "The disk is full" || full[0].Tag != "disk" || strings.Contains(full[0].Body, "/files") {
+		t.Fatalf("full: %+v", full)
+	}
+	both := Compose([]Event{{Kind: "disk", First: true}, {Kind: "disk"}}, en)
+	if len(both) != 1 || both[0].Title != "The disk has space again" || both[0].Tag != "disk" {
+		t.Fatalf("full, then space: %+v", both)
 	}
 }

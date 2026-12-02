@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/usevitrine/vitrine/internal/diskfree"
 	"github.com/usevitrine/vitrine/internal/plugin"
 )
 
@@ -173,6 +174,7 @@ func (d *Downloader) retryPost(ctx context.Context, site string, post int64) (re
 		f.total.Store(-1)
 		tctx := context.WithValue(plugin.Urgent(ctx), progressKey{}, f)
 		outcome, fileID, err = d.handle(tctx, st, *p, bl, rules, true)
+		d.noteDiskFull(err) // (the downloads wait for space: diskfull.go)
 		d.live.mu.Lock()
 		delete(d.live.files, f)
 		d.live.mu.Unlock()
@@ -320,11 +322,17 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 		var err error
 		select {
 		case slots <- struct{}{}:
-			d.mu.Lock()
-			job.Waiting = false
-			d.mu.Unlock()
-			d.Changed()
-			outcome, err = d.RetryPost(run, site, post)
+			// The disk is full (diskfull.go): it waits for space - pressed then, or meeting it on the way.
+			for {
+				if d.waitDisk(run, job) != nil {
+					err = run.Err()
+					break
+				}
+				outcome, err = d.RetryPost(run, site, post)
+				if !diskfree.IsFull(err) {
+					break
+				}
+			}
 			<-slots
 		case <-run.Done():
 			err = run.Err()
@@ -341,6 +349,28 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 		d.mu.Unlock()
 		d.Changed()
 	}()
+	return nil
+}
+
+// waitDisk holds a retry while the disk is full (listed as waiting), then marks it running.
+func (d *Downloader) waitDisk(ctx context.Context, job *RetryJob) error {
+	for d.diskWaiting() {
+		d.mu.Lock()
+		job.Waiting = true
+		d.mu.Unlock()
+		select {
+		case <-time.After(d.diskPoll):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	d.mu.Lock()
+	was := job.Waiting
+	job.Waiting = false
+	d.mu.Unlock()
+	if was {
+		d.Changed()
+	}
 	return nil
 }
 

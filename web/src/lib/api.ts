@@ -352,6 +352,15 @@ export interface SitePause {
   kind?: 'ban';
 }
 
+/** The disk is full: every download waits until it has `need` free (download.DiskFull). */
+export interface DiskFull {
+  since: number;
+  path?: string;
+  free: number;
+  need: number;
+  reason: string;
+}
+
 /** What erasing a removed site would remove (library.SiteTraces). */
 export interface SiteTraces {
   files: number; // deleted for good: only it gave them
@@ -664,7 +673,7 @@ export const api = {
   rankings: (period: string) => get<Rankings>(`/api/rankings?period=${period}&tz=${-new Date().getTimezoneOffset()}`),
   stats: (days = 0) => get<LibraryStats>(`/api/stats?days=${days}&tz=${-new Date().getTimezoneOffset()}`),
   downloads: () =>
-    get<{ sites: string[]; sites_off?: string[]; sites_paused?: Record<string, SitePause>; searches: DownloadSearch[]; subscriptions: Subscription[]; groups: SubGroup[]; refresh: RefreshStatus[]; retries?: RetryJob[]; counting?: string[] }>(
+    get<{ sites: string[]; sites_off?: string[]; sites_paused?: Record<string, SitePause>; searches: DownloadSearch[]; subscriptions: Subscription[]; groups: SubGroup[]; refresh: RefreshStatus[]; retries?: RetryJob[]; counting?: string[]; disk_full?: DiskFull | null }>(
       '/api/downloads',
     ),
   /** Only what's going on now (running, waiting, paused) and the paused sites: the top bar's downloads menu. */

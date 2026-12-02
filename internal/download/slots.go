@@ -163,7 +163,8 @@ func (d *Downloader) RunQueue(ctx context.Context, site string) error {
 		// Paused (it kept failing to answer): nothing starts until its next try (the worker wakes for it); the try is one
 		// search on its own, and a search that paused it on the way (or the try failing again) ends the queue's turn.
 		paused := !st.Client.Paused().Until.IsZero()
-		if paused && (stoppedPaused || st.Client.Waiting()) {
+		// The disk is full (diskfull.go): nothing starts either, until there's space.
+		if (paused && (stoppedPaused || st.Client.Waiting())) || d.diskWaiting() {
 			if running == 0 {
 				return nil
 			}

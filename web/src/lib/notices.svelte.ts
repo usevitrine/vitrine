@@ -39,7 +39,7 @@ export interface Notice {
 export interface ServerNotice {
   id: number;
   at: number;
-  kind: 'new' | 'failed' | 'done' | 'blacklisted' | 'paused' | 'back' | 'app' | 'release' | 'plugin' | 'repair';
+  kind: 'new' | 'failed' | 'done' | 'blacklisted' | 'paused' | 'back' | 'disk' | 'app' | 'release' | 'plugin' | 'repair';
   site?: string;
   query?: string;
   subscription?: boolean;
@@ -81,6 +81,8 @@ function word(n: ServerNotice): { text: string; kind: ToastKind } {
       return { text: t(n.first ? 'downloads.bannedNotice' : 'downloads.pausedNotice', { site: n.site ?? '', error: n.error ?? '' }), kind: 'error' };
     case 'back':
       return { text: t('downloads.backNotice', { site: n.site ?? '' }), kind: 'done' };
+    case 'disk': // (first: full; not: space again)
+      return n.first ? { text: t('downloads.diskFullNotice', { error: n.error ?? '' }), kind: 'error' } : { text: t('downloads.diskBackNotice'), kind: 'done' };
     case 'blacklisted':
       return { text: `${t('push.blacklisted', { n: 1 })}: ${t('push.blacklistedBody', { tags: n.tag ?? '' })}`, kind: 'removed' };
     case 'release':

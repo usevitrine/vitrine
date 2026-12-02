@@ -53,6 +53,10 @@
     "siteBannedBody": "For loading pages too fast. Its downloads wait and carry on when the ban ends",
     "siteBack": "A site answers again",
     "siteBackBody": "Its downloads carry on",
+    "diskFull": "The disk is full",
+    "diskFullBody": "Downloads wait, and carry on by themselves once there’s space",
+    "diskBack": "The disk has space again",
+    "diskBackBody": "Downloads carry on",
     "fromSubs": {
       "one": "from {n} subscription",
       "other": "from {n} subscriptions"
@@ -925,7 +929,7 @@
     },
     "failed": {
       "label": "Problems",
-      "hint": "A check fails, or a download gives up."
+      "hint": "A check fails, a download gives up, a site stops answering for a while, or the disk is full."
     },
     "blacklisted": "Blacklisted tags in the library",
     "others": "Other devices",
@@ -1511,6 +1515,9 @@
     "pausedNotice": "{site} isn’t answering: its downloads are paused until it does ({error})",
     "bannedNotice": "{site} banned this address for a while for loading pages too fast: its downloads wait until the ban ends ({error})",
     "backNotice": "{site} answers again: its downloads carry on",
+    "diskFullNotice": "The disk is full: every download waits until there’s space ({error})",
+    "diskBackNotice": "The disk has space again: downloads carry on",
+    "diskFullLine": "The disk is full: every download waits until {need} is free ({free} now), then carries on by itself.",
     "history": "History",
     "sum": {
       "running": "running",
@@ -2804,6 +2811,7 @@
       "blacklisted": "A file got a blacklisted tag",
       "paused": "A site isn’t answering",
       "back": "A site answers again",
+      "disk": "The disk is full, or has space again",
       "deleted": "Deleted (files or comics) and restored",
       "tags": "Tags saved or removed",
       "favorites": "Favorites added or removed",

@@ -96,6 +96,7 @@ func (n *notices) replace(x *library.Notice) {
 			x.Pages += o.Pages
 		case (x.Kind == download.EventPaused || x.Kind == download.EventBack) && x.Site != "" && o.Site == x.Site &&
 			(o.Kind == download.EventPaused || o.Kind == download.EventBack):
+		case x.Kind == download.EventDisk && o.Kind == x.Kind: // (the disk: its latest, full or not)
 		default:
 			continue
 		}

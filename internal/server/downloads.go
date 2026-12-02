@@ -103,7 +103,7 @@ func (s *Server) listDownloads(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sites": on, "sites_off": off, "sites_paused": paused, "searches": orEmpty(list), "subscriptions": orEmpty(subs),
-		"groups": groups, "refresh": orEmpty(refresh), "retries": s.dl.Retries(), "counting": orEmpty(s.dl.Counting())})
+		"groups": groups, "refresh": orEmpty(refresh), "retries": s.dl.Retries(), "counting": orEmpty(s.dl.Counting()), "disk_full": s.dl.DiskFull()})
 }
 
 // countDownloads: POST /api/downloads/count {ids?} -> {counting: n} - asks the sites how many posts the waiting

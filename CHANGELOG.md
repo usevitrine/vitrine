@@ -5,6 +5,10 @@ shows this too (Settings > Help & about).
 
 ## Unreleased
 
+### Improved
+
+- **A full disk pauses downloads**: when the disk fills up, downloads now wait instead of failing file after file - the Downloads page says so at the top, you get one notification, and everything carries on by itself once there's 1 GB free again. Retries pressed meanwhile wait too.
+
 ### Fixed
 
 - **Retrying many failed files**: Retry all now tries a site's files a few at a time, in order, so they start coming in at once - the rest say Waiting. Before, retrying hundreds at once (after the disk was full, say) could show them all as Retrying for half an hour before any came in.

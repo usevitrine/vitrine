@@ -157,7 +157,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 				if err != nil {
 					return true
 				}
-				key := map[string]string{"new": "notifyNew", "failed": "notifyFailed", "paused": "notifyFailed", "back": "notifyFailed", "done": "notifyDone", "blacklisted": "notifyBlacklisted"}[kind]
+				key := map[string]string{"new": "notifyNew", "failed": "notifyFailed", "paused": "notifyFailed", "back": "notifyFailed", "disk": "notifyFailed", "done": "notifyDone", "blacklisted": "notifyBlacklisted"}[kind]
 				return string(set[key]) != "false" // on unless turned off
 			})
 			defer n.Flush() // stopping: what's waiting (the hour's new files) goes now

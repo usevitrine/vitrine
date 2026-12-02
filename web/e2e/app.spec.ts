@@ -7684,6 +7684,22 @@ test('downloads: failed files are listed (post, site, search, why); a retry runs
   expect(retried).toEqual(['111', '1152003385209828810']);
 });
 
+test('downloads: a full disk says so at the top - every download waits for space, how much is free and needed', async ({ page }) => {
+  let full: object | null = { since: Date.now() - 60_000, path: '/files/tmp', free: 12 * 1024 * 1024, need: 1024 * 1024 * 1024, reason: 'store: open /files/tmp/put-1: no space left on device' };
+  await page.route('**/api/downloads', async (route) => {
+    const json = await (await route.fetch()).json();
+    route.fulfill({ json: { ...json, disk_full: full } });
+  });
+  await page.goto('/downloads');
+  const line = page.locator('.page-inner > .paused-line', { hasText: 'The disk is full' });
+  await expect(line).toContainText('every download waits until 1.0 GB is free (12 MB now)');
+  await expect(line).toContainText('no space left on device');
+  // Space again: gone (the page looks again as downloads change).
+  full = null;
+  await page.reload();
+  await expect(page.getByText('The disk is full')).toHaveCount(0);
+});
+
 test('"I came" button (off by default): counted in the viewer with Undo; Rankings shows the total, days, files, tags; "See all" sorts the library by count', async ({ page }) => {
   test.skip(isPhone(page), 'keys; the same button on phones');
   const set = (v: boolean) =>

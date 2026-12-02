@@ -1,6 +1,10 @@
 package diskfree
 
-import "golang.org/x/sys/windows"
+import (
+	"errors"
+
+	"golang.org/x/sys/windows"
+)
 
 // Of returns the usage of the disk holding path.
 func Of(path string) (Usage, error) {
@@ -14,3 +18,11 @@ func Of(path string) (Usage, error) {
 	}
 	return Usage{Total: total, Free: free}, nil
 }
+
+// IsFull says whether err is a write that failed for want of space (ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL).
+func IsFull(err error) bool {
+	return errors.Is(err, windows.ERROR_DISK_FULL) || errors.Is(err, windows.ERROR_HANDLE_DISK_FULL)
+}
+
+// ErrFull is the error a write gets on a full disk (tests).
+var ErrFull error = windows.ERROR_DISK_FULL

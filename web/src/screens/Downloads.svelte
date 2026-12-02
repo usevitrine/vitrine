@@ -19,7 +19,7 @@
   import { read, readJSON, write, writeJSON } from '../lib/storage';
   import { ownFavorites, favoritesSearch } from '../lib/siteSearch';
   import Stack from '../components/Stack.svelte';
-  import { api, type DownloadSearch, type RefreshStatus, type Subscription, type SubGroup, type FailedPost, type RetryJob, type SubLook, type SubPic } from '../lib/api';
+  import { api, type DiskFull, type DownloadSearch, type RefreshStatus, type Subscription, type SubGroup, type FailedPost, type RetryJob, type SubLook, type SubPic } from '../lib/api';
   import SiteIcon from '../components/SiteIcon.svelte';
   import { subNames } from '../lib/subNames.svelte';
   import { subTags } from '../lib/subTags.svelte';
@@ -45,6 +45,7 @@
   let sites = $state<string[]>([]); // sites to download from (on)
   let sitesOff = $state<string[]>([]); // switched off in Settings: their queues and subscriptions wait
   let sitesPaused = $state<Record<string, SitePause>>({}); // paused by themselves: they kept failing to answer
+  let diskFull = $state<DiskFull | null>(null); // the disk is full: every download waits for space
   async function tryNow(id: string) {
     await attempt(async () => {
       await api.trySite(id);
@@ -456,6 +457,7 @@
     sites = res.sites;
     sitesOff = res.sites_off ?? [];
     sitesPaused = res.sites_paused ?? {};
+    diskFull = res.disk_full ?? null;
     if (site && !sites.includes(site)) site = ''; // switched off meanwhile
     if (!site && sites.length) site = sites.includes(lastSite()) ? lastSite() : sites[0];
     searches = res.searches; // each site's queue in order
@@ -1860,6 +1862,14 @@
   <div class="page-inner wide">
     <h1>{t('stats.downloads')}</h1>
 
+    <!-- The disk is full (2026-12-02): every download waits for space, and carries on by itself. -->
+    {#if diskFull}
+      <div class="paused-line" role="status" transition:reveal>
+        <Icon name="alert" size={16} />
+        <span class="paused-text"
+          ><span>{t('downloads.diskFullLine', { need: formatSize(diskFull.need), free: formatSize(diskFull.free) })}</span><span class="paused-why">{diskFull.reason}</span></span>
+      </div>
+    {/if}
     <!-- Sites that stopped answering: first thing on the page. -->
     {#each pausedSiteIds as id (id)}{@render pausedLine(id)}{/each}
 
