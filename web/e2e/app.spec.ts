@@ -7636,8 +7636,9 @@ test('downloads: failed files are listed (post, site, search, why); a retry runs
     { site: 'safebooru', post: '111', url: 'https://safebooru.org/index.php?page=post&s=view&id=111', query: 'blue_sky', error: 'store: copy: unexpected EOF', at: Date.now() - 120_000 },
     { site: 'safebooru', post: '1152003385209828810', query: 'blue_sky', error: 'the post has no file URL', at: Date.now() - 7_200_000 },
   ];
-  type Job = { site: string; post: string; query: string; started: number; finished?: number; outcome?: string; error?: string };
-  let retries: Job[] = [];
+  type Job = { site: string; post: string; query: string; started: number; finished?: number; outcome?: string; error?: string; waiting?: boolean };
+  // (one more behind the site's other retries, waiting its turn)
+  let retries: Job[] = [{ site: 'safebooru', post: '222', query: 'blue_sky', started: Date.now() - 1000, waiting: true }];
   const retried: string[] = [];
   await page.route('**/api/failed-posts', (route) => route.fulfill({ json: { posts } }));
   await page.route('**/api/downloads', async (route) => {
@@ -7674,6 +7675,7 @@ test('downloads: failed files are listed (post, site, search, why); a retry runs
   // In the queue with its result (Downloaded), gone from the failed files.
   await dlTab(page, 'Queue');
   await expect(queue.locator('.stack .item', { hasText: 'Post 111' }).locator('.state')).toHaveText('Downloaded');
+  await expect(queue.locator('.stack .item', { hasText: 'Post 222' }).locator('.state')).toHaveText('Waiting');
   await dlTab(page, 'History');
   await expect(card.locator('.stack .item')).toHaveCount(1);
   await card.getByRole('button', { name: 'Retry post 1152003385209828810' }).click(); // a Mastodon-sized ID: sent back exactly (as text)

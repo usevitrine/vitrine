@@ -54,7 +54,8 @@ New download form, the queue and its stacks per site, subscriptions and groups, 
   original position and then jumped back - while downloads run the page asks again on every change).
 - **Retries in the queue**: Retry (or Retry all) on a failed file runs in the background (`StartRetry`) - the card
   shows in its site's queue ("Retrying", the file's bytes and speed from the live stream: `FileProgress.key`), then its
-  result for 6 s (Downloaded, or back in Failed files with why); a retry started here gets a notice.
+  result for 6 s (Downloaded, or back in Failed files with why); a retry started here gets a notice. Behind its site's
+  other retries (a few run at once, 2026-12-02) it says Waiting, with an empty bar.
 - **The bell** (`components/Bell.svelte`, top bar, right): every notice goes to it (`lib/notices.svelte.ts`, the last
   100 on this device) and so does what the downloader did - new files from a subscription, a download finished or
   failed, a blacklisted tag (the server keeps its last 100 events: `GET /api/notices`, live as `notice` on

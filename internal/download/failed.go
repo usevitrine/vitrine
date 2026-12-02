@@ -257,10 +257,32 @@ type RetryJob struct {
 	Finished int64  `json:"finished,omitempty"`
 	Outcome  string `json:"outcome,omitempty"` // once finished: as RetryPost's
 	Error    string `json:"error,omitempty"`
+	Waiting  bool   `json:"waiting,omitempty"` // behind its site's other retries (see retryAtOnce)
 }
 
 // retryKept is how long a finished retry stays listed.
 const retryKept = 5 * time.Minute
+
+// retryAtOnce is how many retries of one site run at once; the others wait their turn, in the order they were pressed
+// (2026-12-02). A Retry all of 500 posts had started them all together: each needs a request or two to the site,
+// which allows about one a second, so they all took turns at those and nearly none finished for half an hour - the
+// retries looked stuck.
+const retryAtOnce = 3
+
+// retrySlots is a site's turns for retries (made on first use).
+func (d *Downloader) retrySlots(site string) chan struct{} {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.retrySem == nil {
+		d.retrySem = map[string]chan struct{}{}
+	}
+	s := d.retrySem[site]
+	if s == nil {
+		s = make(chan struct{}, retryAtOnce)
+		d.retrySem[site] = s
+	}
+	return s
+}
 
 // StartRetry tries a failed post again in the background (once: already being tried, nothing more starts).
 // The queue's watchers hear when it starts and ends; Retries lists it.
@@ -283,7 +305,7 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 		d.mu.Unlock()
 		return nil
 	}
-	job := &RetryJob{Site: site, Post: post, Query: query.String, Started: d.now().UnixMilli()}
+	job := &RetryJob{Site: site, Post: post, Query: query.String, Started: d.now().UnixMilli(), Waiting: true}
 	d.retryJobs[key] = job
 	run := d.runCtx
 	d.mu.Unlock()
@@ -291,9 +313,24 @@ func (d *Downloader) StartRetry(ctx context.Context, site string, post int64) er
 		run = context.Background()
 	}
 	d.Changed()
+	slots := d.retrySlots(site)
 	go func() {
-		outcome, err := d.RetryPost(run, site, post)
+		// (a blocked channel send is woken first-come first-served: they go in the order pressed)
+		var outcome string
+		var err error
+		select {
+		case slots <- struct{}{}:
+			d.mu.Lock()
+			job.Waiting = false
+			d.mu.Unlock()
+			d.Changed()
+			outcome, err = d.RetryPost(run, site, post)
+			<-slots
+		case <-run.Done():
+			err = run.Err()
+		}
 		d.mu.Lock()
+		job.Waiting = false
 		job.Finished, job.Outcome = d.now().UnixMilli(), outcome
 		if err != nil {
 			job.Error = err.Error()

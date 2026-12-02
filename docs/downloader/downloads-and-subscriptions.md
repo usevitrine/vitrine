@@ -67,6 +67,11 @@ Lessons from self-hosted download setups built on gallery-dl and companion tools
   too). rule34's file servers (nginx) answer Range with 206 (checked 2026-10-21). **Retries run in the background**
   (`StartRetry`, 2026-10-21): the API answers at once (202); `Retries()` lists the running ones and those finished in the
   last 5 min with their result (`/api/downloads` `retries`); a retry's file is in the live progress under its site.
+  **A few at a time per site (2026-12-02)**: `retryAtOnce` (3) of a site's retries run at once, the rest wait their
+  turn in the order pressed (`RetryJob.waiting`). A Retry all of 500 posts had started them together: each needs a
+  request or two to the site (the lookup, and the date search on gelbooru-style sites), at about one a second, so they
+  all shared those and nearly none finished for half an hour - after a full disk, the retries looked stuck. Test:
+  `TestRetriesTakeTurns`.
   **Mastodon: a status's files newest first** (2026-10-21): post IDs are status*10 + the file's number, and a status's
   files came in that order (IDs going up) - the resume point ("below the last done") then skipped a status's later
   files for good when a search was interrupted part-way through it (several deploys during a first download lost

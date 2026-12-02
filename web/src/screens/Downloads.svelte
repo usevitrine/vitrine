@@ -1564,9 +1564,12 @@
     <div class="main">
       <div class="head">
         <span class="query one-line" {@attach edgeFades}><span>{t('downloads.post', { post: r.post })}</span></span>
-        <span class="state {done ? (ok ? 'done' : 'failed') : 'running'}">{done ? (ok ? outcomeWord(r.outcome ?? '') : t('downloads.state.failed')) : t('downloads.state.retrying')}</span>
+        <span class="state {done ? (ok ? 'done' : 'failed') : r.waiting ? 'queued' : 'running'}">{done ? (ok ? outcomeWord(r.outcome ?? '') : t('downloads.state.failed')) : r.waiting ? t('downloads.state.queued') : t('downloads.state.retrying')}</span>
       </div>
-      {#if !done && !(file && file.total > 0)}
+      {#if r.waiting && !done}
+        <!-- Behind its site's other retries (a few at a time, in the order pressed: 2026-12-02). -->
+        <div class="bar"></div>
+      {:else if !done && !(file && file.total > 0)}
         <div class="bar striped" role="progressbar" aria-label={t('downloads.noEstimate')}></div>
       {:else}
         <div class="bar"><div class="fill {done ? (ok ? 'done' : 'failed') : 'running'}" style:width="{done ? 100 : ((file?.read ?? 0) / Math.max(1, file?.total ?? 1)) * 100}%"></div></div>

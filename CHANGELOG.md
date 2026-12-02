@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Fixed
+
+- **Retrying many failed files**: Retry all now tries a site's files a few at a time, in order, so they start coming in at once - the rest say Waiting. Before, retrying hundreds at once (after the disk was full, say) could show them all as Retrying for half an hour before any came in.
+
 ## 1.7.0 - 2026-11-30
 
 ### New

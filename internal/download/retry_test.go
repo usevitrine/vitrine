@@ -285,6 +285,85 @@ func TestStartRetry(t *testing.T) {
 	}
 }
 
+// Many retries of one site take turns: retryAtOnce at a time, the rest waiting (listed so) in the order pressed - not
+// all at once, sharing the site's requests until none finishes for a long while.
+func TestRetriesTakeTurns(t *testing.T) {
+	e := newEnv(t, 5)
+	ctx := context.Background()
+	e.dl.SetPauseAfter(0) // (five failing files in a row would pause the site)
+	e.dl.fileWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	e.dl.Site("fake").Client.SetTooManyWait(time.Millisecond)
+	e.fb.mu.Lock()
+	for id := int64(1); id <= 5; id++ {
+		e.fb.flaky[id] = 3
+	}
+	e.fb.mu.Unlock()
+	e.dl.Add(ctx, "fake", "common", 0)
+	e.dl.RunQueue(ctx, "fake")
+	if failed, _ := e.dl.FailedPosts(ctx); len(failed) != 5 {
+		t.Fatalf("failed posts: %d", len(failed))
+	}
+	holds := map[int64]chan struct{}{}
+	e.fb.mu.Lock()
+	for id := int64(1); id <= 5; id++ {
+		holds[id] = make(chan struct{})
+		e.fb.hold[id] = holds[id]
+	}
+	e.fb.mu.Unlock()
+	for id := int64(1); id <= 5; id++ {
+		if err := e.dl.StartRetry(ctx, "fake", id); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Millisecond) // (pressed one after another)
+	}
+	waiting := func() (n int, first int64) {
+		for _, r := range e.dl.Retries() {
+			if r.Waiting {
+				n++
+			} else if r.Finished == 0 && first == 0 {
+				first = r.Post
+			}
+		}
+		return
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if n, _ := waiting(); n == 5-retryAtOnce {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not taking turns: %+v", e.dl.Retries())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, r := range e.dl.Retries() {
+		if r.Waiting != (r.Post > retryAtOnce) {
+			t.Fatalf("not in the order pressed: %+v", e.dl.Retries())
+		}
+	}
+	for _, h := range holds {
+		close(h)
+	}
+	for {
+		done := 0
+		for _, r := range e.dl.Retries() {
+			if r.Finished != 0 {
+				if r.Outcome != "downloaded" || r.Waiting {
+					t.Fatalf("result: %+v", r)
+				}
+				done++
+			}
+		}
+		if done == 5 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not finished: %+v", e.dl.Retries())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // Dismissed failed posts leave the list (forgotten: a later search tries them again).
 func TestDismissFailedPosts(t *testing.T) {
 	e := newEnv(t, 5)

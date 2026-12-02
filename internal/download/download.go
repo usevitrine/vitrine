@@ -148,9 +148,10 @@ type Downloader struct {
 	index       pluginIndex
 
 	mu        sync.Mutex
-	retrying  map[string]*retryCall // failed posts being tried again (one at a time each: see RetryPost)
-	retryJobs map[string]*RetryJob  // ... in the background, and their results for a while (see StartRetry)
-	off       map[string]bool       // switched-off sites (see siteoff.go)
+	retrying  map[string]*retryCall    // failed posts being tried again (one at a time each: see RetryPost)
+	retryJobs map[string]*RetryJob     // ... in the background, and their results for a while (see StartRetry)
+	retrySem  map[string]chan struct{} // each site's turns for those (see retryAtOnce)
+	off       map[string]bool          // switched-off sites (see siteoff.go)
 	wakes     map[string]chan struct{}
 	stops     map[int64]bool     // searches asked to stop (paused or removed) before their next post
 	runs      map[int64]bool     // searches being worked now (run)

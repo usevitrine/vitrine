@@ -838,6 +838,7 @@ export interface RetryJob {
   finished?: number;
   outcome?: string; // once finished: downloaded, already, failed, ...
   error?: string;
+  waiting?: boolean; // behind its site's other retries (a few run at once)
 }
 
 /** A gallery on a site being browsed (Comics > Browse). */
