@@ -150,6 +150,10 @@ New download form, the queue and its stacks per site, subscriptions and groups, 
   a big video showed 40, a run of small files a few, and a small file begun and done between two looks not at all. Now
   the server counts every byte per search (`Downloader.Speeds`, a reading at most every 250 ms, the last 10 s, at least
   1 s counted) and sends it as `event: speed` with `progress`.
+  **"Waiting its turn" (2026-12-03)**: a site's downloads share its connections, so with one connection and a big file
+  only one of them has a speed and the others looked stuck. A running one that has waited 2 s for a connection
+  (`turnWait`), with no file of its own on its way, says so where its speed would be (`Downloader.WaitingTurn`,
+  `event: waiting`). One going through posts it has or that are blacklisted has no speed either: its count moves.
 - **Subscription groups start folded (2026-10-16)**: the device remembers the groups you open
   (`vitrine.expandedGroups`); a filter shows every match; jumping to a subscription opens its group.
 - **Sites fold on the Downloads page (2026-10-19)**: with more than one site (or a switched-off one), each site's

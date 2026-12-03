@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/usevitrine/vitrine/internal/plugin"
 )
@@ -50,6 +51,7 @@ type fileGate struct {
 	mu      sync.Mutex
 	n       int
 	waiting []int64       // searches waiting for a connection, in the order they asked
+	since   []time.Time   // ... and since when
 	free    chan struct{} // closed when a connection comes free or the line changes (then replaced)
 }
 
@@ -82,13 +84,14 @@ func (g *fileGate) take(search int64, limit int) (bool, <-chan struct{}) {
 	if g.n+ahead < limit {
 		g.n++
 		if i >= 0 {
-			g.waiting = slices.Delete(g.waiting, i, i+1)
+			g.drop(i)
 			g.signal() // (the ones behind it are nearer the front)
 		}
 		return true, nil
 	}
 	if i < 0 {
 		g.waiting = append(g.waiting, search)
+		g.since = append(g.since, time.Now())
 	}
 	return false, g.free
 }
@@ -105,10 +108,45 @@ func (g *fileGate) release() {
 func (g *fileGate) leave(search int64) {
 	g.mu.Lock()
 	if i := slices.Index(g.waiting, search); i >= 0 {
-		g.waiting = slices.Delete(g.waiting, i, i+1)
+		g.drop(i)
 		g.signal()
 	}
 	g.mu.Unlock()
+}
+
+// drop takes the i-th out of the line (mu held).
+func (g *fileGate) drop(i int) {
+	g.waiting = slices.Delete(g.waiting, i, i+1)
+	g.since = slices.Delete(g.since, i, i+1)
+}
+
+// turnWait is how long a search waits for a connection before WaitingTurn lists it: turns are often a moment.
+const turnWait = 2 * time.Second
+
+// WaitingTurn lists the running searches that download nothing because their site's other downloads have all its
+// connections (2026-12-03), by ID: the page says so where their speed would be.
+func (d *Downloader) WaitingTurn() []int64 {
+	d.mu.Lock()
+	gates := make([]*fileGate, 0, len(d.gates))
+	for _, g := range d.gates {
+		gates = append(gates, g)
+	}
+	d.mu.Unlock()
+	out := []int64{}
+	for _, g := range gates {
+		g.mu.Lock()
+		for i, id := range g.waiting {
+			if time.Since(g.since[i]) >= turnWait {
+				out = append(out, id)
+			}
+		}
+		g.mu.Unlock()
+	}
+	d.live.mu.Lock()
+	out = slices.DeleteFunc(out, d.live.busy) // (a file of its own is on its way)
+	d.live.mu.Unlock()
+	slices.Sort(out)
+	return out
 }
 
 func (g *fileGate) signal() {

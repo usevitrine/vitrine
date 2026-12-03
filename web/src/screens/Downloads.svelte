@@ -1641,8 +1641,9 @@
       {#if st === 'running'}
         <span class="qnow">
           {#if measurable(s)}<b>{Math.floor(progress(s) * 100)}%</b>{/if}
-          {#if speedOf(s.id)}<span>{speedOf(s.id)}</span>{/if}
-          {#if !measurable(s) && !speedOf(s.id)}<span class="state running">{stateLabel(st)}</span>{/if}
+          {#if speedOf(s.id)}<span>{speedOf(s.id)}</span>
+          {:else if live.waiting.includes(s.id)}<span title={t('downloads.turnTitle')}>{t('downloads.turn')}</span>
+          {:else if !measurable(s)}<span class="state running">{stateLabel(st)}</span>{/if}
         </span>
       {:else}
         <span class="state {st}">{stateLabel(st)}</span>

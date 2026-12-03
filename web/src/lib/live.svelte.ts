@@ -26,6 +26,8 @@ class Live {
   files = $state<FileProgress[]>([]);
   /** Bytes per second per search: the server's average over the last 10 s (every byte, small files too). */
   speed = $state<Record<number, number>>({});
+  /** Running searches waiting for one of their site's connections (its other downloads have them all). */
+  waiting = $state<number[]>([]);
   /** Whether the stream is open (else pages fall back to polling). */
   connected = $state(false);
 
@@ -130,11 +132,19 @@ class Live {
         /* ignore a bad message */
       }
     });
+    es.addEventListener('waiting', (e) => {
+      try {
+        this.waiting = JSON.parse((e as MessageEvent).data) as number[];
+      } catch {
+        /* ignore a bad message */
+      }
+    });
   }
 
   private clearProgress() {
     this.files = [];
     this.speed = {};
+    this.waiting = [];
   }
 
   private emit() {

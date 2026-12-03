@@ -173,8 +173,23 @@ func TestFileGateTurns(t *testing.T) {
 	if ok, _ := g.take(1, 2); ok {
 		t.Fatal("over the limit")
 	}
+	// Waiting a while: listed, unless a file of its own is on its way.
+	d := &Downloader{gates: map[uint32]*fileGate{1: g}}
+	if w := d.WaitingTurn(); len(w) != 0 {
+		t.Fatalf("a moment's wait is listed: %v", w)
+	}
+	g.since[0] = g.since[0].Add(-turnWait)
+	if w := d.WaitingTurn(); len(w) != 1 || w[0] != 1 {
+		t.Fatalf("waiting: %v", w)
+	}
+	f := &fileProgress{search: 1}
+	d.showGallery(f)
+	if w := d.WaitingTurn(); len(w) != 0 {
+		t.Fatalf("downloading, yet listed: %v", w)
+	}
+	delete(d.live.files, f)
 	g.leave(1)
-	if len(g.waiting) != 0 {
+	if len(g.waiting) != 0 || len(g.since) != 0 || len(d.WaitingTurn()) != 0 {
 		t.Fatalf("line %v", g.waiting)
 	}
 }

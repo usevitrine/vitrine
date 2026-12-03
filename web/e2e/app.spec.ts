@@ -2982,6 +2982,12 @@ data: {"${d.id}": 15200000}
   await page.reload();
   await expect(row.locator('.qnow')).toHaveText(/^\s*14 MB\/s\s*$/);
   await expect(row.locator('.now, .fbar')).toHaveCount(0);
+  // Its site's other downloads have all the connections: it says so where the speed was.
+  await page.unroute('**/api/events');
+  await page.route('**/api/events', (route) =>
+    route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: `retry: 300\n\nevent: waiting\ndata: [${d.id}]\n\n` }));
+  await page.reload();
+  await expect(row.locator('.qnow')).toHaveText(/^\s*Waiting its turn\s*$/);
   await removeDownload(page, d.id);
 });
 

@@ -13,6 +13,7 @@ import (
 //                       second while any are (and one empty list when they stop)
 //   event: speed      - each running search's download speed, bytes a second over the last 10 s: {"<search>": n}
 //                       (with progress)
+//   event: waiting    - the running searches waiting for one of their site's connections: [<search>, ...] (with progress)
 //   event: repairs    - the fixes on offer or running changed: [{id, state, done, total, ...}] (see repairs.go)
 //   event: notice     - the downloader's new events for the bell: [{id, at, kind, ...}] (see notices.go)
 //   event: notices-state - how far the bell's notices are read and cleared changed (on another device), or some
@@ -85,14 +86,18 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		if s.dl != nil {
 			p := s.dl.Progress()
 			sp := s.dl.Speeds()
-			if len(p) > 0 || len(sp) > 0 || wasActive {
+			wt := s.dl.WaitingTurn()
+			active := len(p) > 0 || len(sp) > 0 || len(wt) > 0
+			if active || wasActive {
 				b, _ := json.Marshal(p)
 				fmt.Fprintf(w, "event: progress\ndata: %s\n\n", b)
 				b, _ = json.Marshal(sp)
 				fmt.Fprintf(w, "event: speed\ndata: %s\n\n", b)
+				b, _ = json.Marshal(wt)
+				fmt.Fprintf(w, "event: waiting\ndata: %s\n\n", b)
 				wrote = true
 			}
-			wasActive = len(p) > 0 || len(sp) > 0
+			wasActive = active
 		}
 		if quiet++; !wrote && quiet >= int(20*time.Second/eventTick) {
 			fmt.Fprint(w, ": ping\n\n")

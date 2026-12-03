@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Improved
+
+- **Waiting its turn**: a site's downloads share its connections, so on a site that allows only one, a running download without a speed looked stuck while another had a big file. It now says "Waiting its turn".
+
 ## 1.7.2 - 2026-12-02
 
 ### Fixed

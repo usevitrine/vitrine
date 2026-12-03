@@ -1264,6 +1264,8 @@
     "noGroupNow": "\"{query}\" is in no group now",
     "movedNew": "Moved \"{query}\" to the new group \"{name}\"",
     "speed": "{size}/s",
+    "turn": "Waiting its turn",
+    "turnTitle": "The site's other downloads are using all its connections; they take turns, file by file",
     "nameGroupFirst": "Name the new group first",
     "subscribedIn": "Subscribed to \"{query}\" in \"{name}\": the first check starts now, then {every}",
     "subscribed": "Subscribed to \"{query}\": the first check starts now, then {every}",
