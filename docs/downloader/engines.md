@@ -16,6 +16,10 @@ The site engines: gelbooru-v02 (API) and gelbooru-v02-html, Shimmie2, Mastodon, 
   `data-tags`, width/height and the md5 (`/_thumbs/<md5>/`), so seen posts are skipped unopened. Post pages
   (`/post/view/<id>`): the file from the Download form (else the video source / main image), md5 from `/_images/<md5>/`,
   `a.tag_name` tags (lower-cased; no tag types), source links, rating (mapped by the manifest), upload time.
+- **Posts past the end (2026-12-05)**: once a search has nothing left, such a site can list a few posts from further up
+  instead of none. The search took the last of them as its place, went back up and read the same pages for hours, its
+  last file never recorded. For every engine, a page now only counts its posts below the one asked from (`fetch` in
+  `download.go`), so a search only ever goes down and ends when none are left. Test: `TestPastTheEnd`.
 - **Login** (`auth: {fields: [username, password], login: shimmie2}`): the engine posts the site's login form
   (`/user_admin/login`, `user`/`pass`) when credentials are set and keeps the session (`shm_session` cookie, a
   per-client cookie jar that empties when the credentials change); it signs in again when the session is gone.

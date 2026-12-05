@@ -57,6 +57,7 @@ type fakeBooru struct {
 	partial   map[int64]chan struct{} // these send half the file, then wait until their channel closes
 	hangOn    string                  // searches with this tag never get an answer (until the request is canceled)
 	hidden    map[int64]bool          // posts searches don't list (yet: tagged later)
+	past      []int64                 // listed when a search has nothing (left): a site that then shows posts from further up
 	favs      []int64                 // user 42's favorites (index.php?page=favorites&s=view&id=42), 10 a page
 	active    int                     // file downloads in flight now
 	peak      int                     // the most at once
@@ -212,6 +213,9 @@ func newFakeBooru(t *testing.T, n int) *fakeBooru {
 					continue
 				}
 				ids = append(ids, id)
+			}
+			if len(ids) == 0 {
+				ids = fb.past
 			}
 		}
 		if q.Get("json") == "1" {

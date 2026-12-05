@@ -661,6 +661,18 @@ func (d *Downloader) run(ctx context.Context, st *Site, s Search) {
 		d.log.Debug("search ended", "site", s.Site, "search", s.ID, "handled", s.Handled, "downloaded", s.Downloaded, "already", s.Already,
 			"took", d.now().Sub(began).Round(time.Second), "interrupted", ctx.Err() != nil)
 	}()
+	seen := func(posts []plugin.Post) {
+		for _, p := range posts {
+			if favSeen != nil {
+				favSeen[p.ID] = true
+			}
+		}
+		if err := d.recordTypes(ctx, st.ID, posts[0].TagTypes); err != nil {
+			d.log.Warn("saving tag types", "site", s.Site, "err", err)
+		}
+	}
+	// The posts below one (0: the newest). Only those: a site can list posts from further up once there's nothing left
+	// (2026-12-05) - the search took the last of them as its place and went round and round, never ending.
 	fetch := func(below int64) (plugin.Page, error) {
 		pctx, cancel := context.WithCancel(ctx)
 		d.trackPage(s.ID, cancel)
@@ -676,17 +688,13 @@ func (d *Downloader) run(ctx context.Context, st *Site, s Search) {
 		cancel()
 		d.log.Debug("page", "site", s.Site, "search", s.ID, "below", below, "posts", len(page.Posts), "total", page.Total,
 			"took", d.now().Sub(pageStart).Round(time.Millisecond), "err", err)
-		return page, err
-	}
-	seen := func(posts []plugin.Post) {
-		for _, p := range posts {
-			if favSeen != nil {
-				favSeen[p.ID] = true
+		if err == nil && len(page.Posts) > 0 {
+			seen(page.Posts)
+			if below > 0 {
+				page.Posts = slices.DeleteFunc(slices.Clone(page.Posts), func(p plugin.Post) bool { return p.ID >= below })
 			}
 		}
-		if err := d.recordTypes(ctx, st.ID, posts[0].TagTypes); err != nil {
-			d.log.Warn("saving tag types", "site", s.Site, "err", err)
-		}
+		return page, err
 	}
 	// The next page while a page's last files are still coming (below its oldest post): one slow file at the
 	// end of a page held every connection up until it came or was given up. Nothing (an error, the end):
@@ -699,7 +707,6 @@ func (d *Downloader) run(ctx context.Context, st *Site, s Search) {
 		if err != nil || len(page.Posts) == 0 {
 			return nil
 		}
-		seen(page.Posts)
 		return page.Posts
 	}
 	for {
@@ -748,7 +755,6 @@ func (d *Downloader) run(ctx context.Context, st *Site, s Search) {
 			d.finish(s, StateDone, "")
 			return
 		}
-		seen(page.Posts)
 		if !d.runPage(ctx, st, &s, page.Posts, lists, favorite, stop, more) {
 			return
 		}
@@ -862,7 +868,7 @@ func (d *Downloader) runPage(ctx context.Context, st *Site, s *Search, posts []p
 				ending = "done" // reached the posts the last check had (and went as deep past them as asked)
 				continue
 			case p.ID <= 0 || (s.LowID > 0 && p.ID >= s.LowID):
-				done[i] = true // the site ignored id:<N; don't loop
+				done[i] = true // (gone past already)
 				i++
 				continue
 			}
