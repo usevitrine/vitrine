@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## 1.7.4 - 2026-12-05
+
+### Fixed
+
+- **Downloads that never ended**: on some sites, a download that had gone through everything could keep reading the same pages over and over, with no speed and its count standing still. It now ends. One that's stuck like this ends by itself after the update.
+
 ## 1.7.3 - 2026-12-03
 
 ### Improved
