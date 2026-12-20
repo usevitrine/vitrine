@@ -114,7 +114,7 @@ How Vitrine looks and feels: the bar to meet, Catppuccin Mocha colors, sizes per
   on a half pixel (e.g. a 32 px button in 35 px of room) - text snaps to whole pixels, icons don't - so keep the room
   around controls even, and icons 16 px in 32 px buttons. An icon at a button's end has empty margins in its drawing (a
   chevron: 6 px a side at 16 px); pull it in with a negative margin so the button's room looks even (the Downloads
-  menu's All). The logo's "itrine" follows it. (Playwright's WebKit on Windows draws the variable font's weights all
+  menu's All). (Playwright's WebKit on Windows draws the variable font's weights all
   light; Chromium and real Safari don't.)
 - **Icons (2026-10-24)**: Lucide (lucide.dev, the `lucide` package): 24x24 strokes, 2 px, round ends - the style the
   app's own icons already had (Feather's, which Lucide grew from). `Icon.svelte` keeps the app's names (`<Icon
@@ -349,8 +349,8 @@ Palette: https://catppuccin.com/palette
   other faded in looked like a flicker. A test checks every clickable element on each screen for a background
   transition.
 - **The logo (2026-12-20)**: a folded V with a shaded mauve back and a mauve-to-pink front. The broad ribbon
-  keeps its shape at favicon size. In `Logo.svelte`, the ribbon and "itrine" share a baseline and the ribbon
-  matches the capital height of Plus Jakarta Sans. The standalone mark keeps its original size. Sources in
+  keeps its shape at favicon size. In `Logo.svelte`, matching SVG outlines keep "itrine" aligned with the
+  ribbon at the same weight and spacing across browsers. The standalone mark keeps its original size. Sources in
   web/public: icon.svg (rounded square: favicon, the splash - inline in index.html too), icon-square.svg (full-bleed:
   icon-180.png for iOS and the launch images), icon-maskable.svg (Android's crop, mark in the safe zone), badge.svg
   (notification icon, a white V). PNGs: `vips copy "x.svg[scale=N]" x.png`. The service worker's shell cache became
