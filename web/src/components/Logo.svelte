@@ -19,7 +19,7 @@
 <style>
   .logo {
     display: inline-flex;
-    align-items: flex-end;
+    align-items: baseline;
     line-height: 1;
   }
   .mark {
@@ -28,12 +28,11 @@
     flex: none;
   }
   .name {
-    /* The mark is the word's V: the rest of it sits on the same line, close to it. */
+    /* Match the ribbon's visible height to the type's cap height. */
     margin-left: calc(var(--size) * -0.02);
     color: var(--text);
     font-weight: 700;
-    font-size: calc(var(--size) * 0.72);
+    font-size: calc(var(--size) * 0.96);
     letter-spacing: -0.01em;
-    transform: translateY(calc(var(--size) * 0.06));
   }
 </style>

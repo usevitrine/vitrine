@@ -349,8 +349,8 @@ Palette: https://catppuccin.com/palette
   other faded in looked like a flicker. A test checks every clickable element on each screen for a background
   transition.
 - **The logo (2026-12-20)**: a folded V with a shaded mauve back and a mauve-to-pink front. The broad ribbon
-  keeps its shape at favicon size. The wordmark is the
-  mark as the V of "Vitrine" ("itrine" in the app's font, `Logo.svelte`; `size` = the mark's height). Sources in
+  keeps its shape at favicon size. In `Logo.svelte`, the ribbon and "itrine" share a baseline and the ribbon
+  matches the capital height of Plus Jakarta Sans. The standalone mark keeps its original size. Sources in
   web/public: icon.svg (rounded square: favicon, the splash - inline in index.html too), icon-square.svg (full-bleed:
   icon-180.png for iOS and the launch images), icon-maskable.svg (Android's crop, mark in the safe zone), badge.svg
   (notification icon, a white V). PNGs: `vips copy "x.svg[scale=N]" x.png`. The service worker's shell cache became

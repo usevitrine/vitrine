@@ -7,7 +7,7 @@ shows this too (Settings > Help & about).
 
 ### Improved
 
-- **New logo**: Vitrine’s V now looks like a folded ribbon. On iPhone, add Vitrine to your Home Screen again to see the new icon.
+- **New logo**: A folded ribbon forms the V in Vitrine, with the rest of the name sized to match. On iPhone, add Vitrine to your Home Screen again to see the new icon.
 
 ## 1.7.4 - 2026-12-05
 
