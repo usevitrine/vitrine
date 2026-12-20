@@ -2,6 +2,13 @@
 
 The in-memory index (roaring bitmaps, column arrays) as built: how searches, sorts and autocomplete run, and the measured speed.
 
+### Large libraries (2026-12-20)
+
+Seeded random order uses stable byte passes for large result sets. Starting with ascending file IDs
+preserves the tie break. For a small first page only the leading hash buckets need sorting.
+Autocomplete fills the prefix tier first, counting only live matches in scope. If more suggestions
+are needed, it checks the rarest trigram's candidates against the whole query.
+
 ## Search index as built (step 1 item 4, 2026-10-14)
 - `internal/index`: per-tag roaring bitmaps (`raw` = files that have the tag; `eff` = files that have it, a sibling
   or a descendant - the same bitmap for tags without relations), column arrays per file, sorted tag names

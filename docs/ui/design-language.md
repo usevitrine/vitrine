@@ -1,5 +1,9 @@
 # Design language
 
+**Motion (2026-12-20)**. Settings and Tags start both sides of a section switch together over the
+same 310 ms window. The drawer travels far enough to clear its shadow. Reduced motion also skips
+the backdrop fade and repair list reordering animation.
+
 How Vitrine looks and feels: the bar to meet, Catppuccin Mocha colors, sizes per input device, layout, gestures, the shared building blocks (controls, cards, menus, sheets, dropdowns, spinners), motion, hover, hints, icons and the logo. Read this before any UI work.
 
 ## Tokens (web/src/app.css; the colors in web/src/lib/tokens.css, shared with the website)

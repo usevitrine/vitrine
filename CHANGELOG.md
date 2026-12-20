@@ -9,6 +9,14 @@ shows this too (Settings > Help & about).
 
 - **New logo**: A folded ribbon forms the V in Vitrine, with the rest of the name sized to match. On iPhone, add Vitrine to your Home Screen again to see the new icon.
 
+- Large libraries load random results faster, and tag suggestions appear sooner as you type.
+- Opening the library loads less code up front. Downloads combines refreshes when several updates arrive together.
+
+### Fixed
+
+- Settings and Tags switch sections more smoothly, and the menu shadow no longer disappears abruptly as the drawer closes.
+- Reduced motion now also applies to the menu backdrop and repair list.
+
 ## 1.7.4 - 2026-12-05
 
 ### Fixed

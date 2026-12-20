@@ -18,7 +18,7 @@
   // shows beside it. Each section has its own address (/<screen>/<id>).
   import { overlayScroll } from '../lib/overlayScroll';
   import { onMount, type Snippet } from 'svelte';
-  import { cubicOut } from 'svelte/easing';
+  import { quadOut } from 'svelte/easing';
   import { onPixels, reduced } from '../lib/motion';
   import { WIDE } from '../lib/media';
   import Icon from './Icon.svelte';
@@ -52,13 +52,13 @@
   });
   const current = $derived(sections.some((s) => s.id === router.sub) ? router.sub : wide ? fallback : '');
   // Going to another section (or between the list and a section on phones): the one going fades where it is, quickly;
-  // the new one comes in just after - from the side on phones, a few px up on wide screens - both in one grid cell, so
+  // the new one comes in at the same time - from the side on phones, a few px up on wide screens - both in one grid cell, so
   // nothing below jumps. Continuous moves (in whole pixels a short one's last pixel came late). (2026-10-25: the old
   // section vanished at once - most of the change in one frame, seen in a motion recording.)
   function enter(node: Element, { x = 0, y = 0 } = {}) {
     if (reduced()) return { duration: 0 };
     onPixels(node);
-    return { delay: 90, duration: 220, easing: cubicOut, css: (t: number, u: number) => `opacity: ${t}; transform: translate(${u * x}px, ${u * y}px)` };
+    return { duration: 310, easing: quadOut, css: (t: number, u: number) => `opacity: ${t}; transform: translate(${u * x}px, ${u * y}px)` };
   }
   function leave(node: Element) {
     if (reduced()) return { duration: 0 };

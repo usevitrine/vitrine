@@ -131,6 +131,7 @@ func BenchmarkSearch(b *testing.B) {
 		{"popular_by_size_all", t[0] + " sort:size"},
 		{"popular_by_size_1000", t[0] + " sort:size limit:1000"},
 		{"everything_by_size_all", "sort:size"},
+		{"random_page", "sort:random_1 limit:1000"},
 		{"everything_random", "sort:random_1"},
 	}
 	for _, c := range cases {

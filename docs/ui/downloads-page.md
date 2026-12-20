@@ -2,6 +2,9 @@
 
 New download form, the queue and its stacks per site, subscriptions and groups, finished downloads, failed files and retries.
 
+**Live updates (2026-12-20)**. Updates during a refresh share one follow-up read. The page ignores
+answers during a drag, after a local edit invalidates them or after leaving the page.
+
 ## Tidied: tabs, summary, site banners, failed by why (2026-10-21)
 - **Stopped sites first**: a site paused by itself (it kept failing to answer) is a banner at the top of the page, under
   the title - its address, "isn't answering - its downloads wait. Trying again at …", the last error, Try now. (The

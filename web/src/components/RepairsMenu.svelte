@@ -4,7 +4,7 @@
   // the last one takes the button with it. Its ring shows how far the running ones are; a dot says something's waiting.
   import { backClose } from '../lib/backClose';
   import { grow, rowIn, rowOut, dismiss } from '../lib/popover';
-  import { nudge, reveal } from '../lib/motion';
+  import { nudge, reveal, reduced } from '../lib/motion';
   import { flip } from 'svelte/animate';
   import { repairs } from '../lib/repairs.svelte';
   import { router } from '../lib/router.svelte';
@@ -81,7 +81,7 @@
         <header><h2>{t('repairs.label')}</h2></header>
         <ul>
           {#each repairs.list as r, i (r.id)}
-            <li class="fix {r.state}" animate:flip={{ duration: 220 }} in:rowIn={{ i }} out:rowOut>
+            <li class="fix {r.state}" animate:flip={{ duration: reduced() ? 0 : 220 }} in:rowIn={{ i }} out:rowOut>
               <div class="head">
                 <h3>{repairName(r.id)}</h3>
                 {#if r.state === 'done'}<span class="badge" aria-hidden="true"><Icon name="check" size={15} /></span>{/if}

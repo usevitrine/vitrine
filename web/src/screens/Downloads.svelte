@@ -434,12 +434,11 @@
     write('vitrine.lastSite', id);
   }
 
-  // An answer asked for before a change made here (shown at once) is out of date: while downloads ran the page asked
-  // again on every change, and a reordered download went back to its old place for a moment, then jumped to the new one
-  // again. So is one that comes after a newer answer.
-  let asked = 0;
-  let shown = 0;
+  // A change made here supersedes an older snapshot, even if it arrives later.
   let changes = 0;
+  let reading: Promise<void> | undefined;
+  let queued: Promise<void> | undefined;
+  let disposed = false;
   /** A change made on the page (the server has it, or will have it before the next refresh is asked for). */
   const changed = () => changes++;
 
@@ -471,15 +470,26 @@
     countingSites = res.counting ?? [];
   }
 
-  async function refresh() {
-    if (drag) return; // don't move rows under the finger
-    const n = ++asked;
+  // Share one trailing read across bursts. Callers awaiting a local action
+  // still wait for a snapshot requested after their action completed.
+  function refresh(): Promise<void> {
+    if (disposed || drag) return Promise.resolve();
+    if (reading) {
+      return queued ??= reading.then(() => {
+        queued = undefined;
+        return refresh();
+      });
+    }
+    reading = readSnapshot().finally(() => { reading = undefined; });
+    return reading;
+  }
+
+  async function readSnapshot() {
     const at = changes;
     try {
       // (both at once: the failed files were asked for only after the rest came)
       const [res, failed] = await Promise.all([api.downloads(), api.failedPosts()]);
-      if (n < shown || at !== changes) return;
-      shown = n;
+      if (disposed || drag || at !== changes) return;
       show(res, failed);
       kept = { res, failed };
       loaded = true;
@@ -489,7 +499,7 @@
       now = lastRefresh = Date.now();
       error = '';
     } catch (e) {
-      error = (e as Error).message;
+      if (!disposed && at === changes) error = (e as Error).message;
     }
   }
 
@@ -505,6 +515,7 @@
       else now = Date.now();
     }, 2500);
     return () => {
+      disposed = true;
       off();
       clearInterval(timer);
     };

@@ -324,6 +324,20 @@ func TestRemoveAndRestore(t *testing.T) {
 	expect(t, ix, "", 4, 3, 2, 1)
 }
 
+func TestAutocompleteFilteredPrefix(t *testing.T) {
+	ix := fixture(t)
+	ix.AddSiteAlias("site_a", 1)
+	ix.AddFileSite(1, 1)
+	ix.AddTags(Tag{10, 0, "éclair"}, Tag{11, 0, "my_éclair"}, Tag{12, 0, "xéclair"})
+	ix.UpdateTags(2, []uint32{10}, nil, 0)
+	ix.UpdateTags(1, []uint32{11, 12}, nil, 0)
+	for _, q := range []string{"cl", "éc", "écl", "éclair"} {
+		if got := ix.Autocomplete(q, 1, "site_a"); len(got) != 1 || got[0].Tag != "my_éclair" {
+			t.Errorf("%q: %+v", q, got)
+		}
+	}
+}
+
 func TestAutocomplete(t *testing.T) {
 	ix := fixture(t)
 	ix.SetRelations(nil, []Relation{{9, 8}})
@@ -579,5 +593,23 @@ func TestShapesUnknown(t *testing.T) {
 	ix.comic = &comicColumns{}
 	if s := ix.Shapes([]uint32{1}); s[0] != 717 {
 		t.Fatalf("a comic: %d", s[0])
+	}
+}
+
+func TestRandomOrderMatchesPackedSort(t *testing.T) {
+	for _, n := range []int{0, 17, 4095, 4096, 150000} {
+		ids := make([]uint32, n)
+		for i := range ids {
+			ids[i] = uint32(i*7 + 3)
+		}
+		for _, seed := range []uint64{1, 456789, 1 << 53} {
+			want := sortRandomBucket(slices.Clone(ids), seed, n)
+			for _, limit := range []int{min(n, 1), n/8 - min(n/8, 1), n / 8, n} {
+				got := randomOrder(slices.Clone(ids), seed, limit)
+				if !slices.Equal(got, want[:limit]) {
+					t.Fatalf("order changed at n=%d seed=%d limit=%d", n, seed, limit)
+				}
+			}
+		}
 	}
 }

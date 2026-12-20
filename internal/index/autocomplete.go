@@ -38,14 +38,6 @@ func (ix *Index) Autocomplete(text string, limit int, sites string) []Suggestion
 		scope = ix.sitesBitmap(sites) // (nil: no files from them - every tag)
 	}
 
-	var ids []uint32
-	var tiers map[uint32]uint8 // (how well each matched: 0 = the start, 1 = a word's start, 2 = inside one)
-	if strings.Contains(text, "*") {
-		ids = ix.matchPattern(text)
-	} else {
-		ids, tiers = ix.matchText(text)
-	}
-
 	// Keep the top `limit` by count in a small sorted list (most candidates
 	// fall below its last entry), and only build names for the winners.
 	type cand struct {
@@ -63,15 +55,15 @@ func (ix *Index) Autocomplete(text string, limit int, sites string) []Suggestion
 		return cmp.Or(strings.Compare(ix.tags[a.id].lower, ix.tags[b.id].lower), cmp.Compare(a.id, b.id))
 	}
 	top := make([]cand, 0, limit+1)
-	for _, id := range ids {
+	consider := func(id uint32, tier uint8) {
 		ideal := ix.rel.idealOf(id)
-		c := cand{id, ideal, int(ix.eff[ideal].GetCardinality()), tiers[id]}
+		c := cand{id, ideal, int(ix.eff[ideal].GetCardinality()), tier}
 		if c.count == 0 || (len(top) == limit && better(c, top[limit-1]) >= 0) {
-			continue // (with sites: its count there can only be smaller - out either way)
+			return // (with sites: its count there can only be smaller - out either way)
 		}
 		if scope != nil {
 			if c.count = int(ix.eff[ideal].AndCardinality(scope)); c.count == 0 || (len(top) == limit && better(c, top[limit-1]) >= 0) {
-				continue
+				return
 			}
 		}
 		i, _ := slices.BinarySearchFunc(top, c, better)
@@ -81,6 +73,17 @@ func (ix *Index) Autocomplete(text string, limit int, sites string) []Suggestion
 		}
 	}
 
+	if strings.Contains(text, "*") {
+		for _, id := range ix.matchPattern(text) {
+			consider(id, 0)
+		}
+	} else {
+		ix.matchPrefix(text, consider)
+		// Only live, in-scope winners count. No lower tier can displace a prefix.
+		if len(top) < limit {
+			ix.matchInterior(text, consider)
+		}
+	}
 	out := make([]Suggestion, len(top))
 	for i, c := range top {
 		out[i] = Suggestion{Tag: ix.tagName(c.id), Count: c.count}
@@ -91,41 +94,54 @@ func (ix *Index) Autocomplete(text string, limit int, sites string) []Suggestion
 	return out
 }
 
-// matchText finds tags whose name has the text in it ("ns:text" limits it to a
-// namespace), and how well each matched (see Autocomplete). One character:
-// only names starting with it (anywhere would be nearly every tag).
-func (ix *Index) matchText(text string) ([]uint32, map[uint32]uint8) {
-	ids := ix.matchPrefix(text)
-	tiers := make(map[uint32]uint8, len(ids))
-	for _, id := range ids {
-		tiers[id] = 0
-	}
+// matchInterior visits word and infix matches, excluding prefixes already ranked.
+func (ix *Index) matchInterior(text string, consider func(uint32, uint8)) {
 	t := tag.Split(text, ix.isNamespace)
 	p := strings.ToLower(t.Name)
 	if len([]rune(p)) < 2 {
-		return ids, tiers
+		return
 	}
 	ns, anyNS := uint32(0), t.Namespace == ""
 	if !anyNS {
 		ns = ix.nsByName[strings.ToLower(t.Namespace)]
 	}
-	for _, id := range ix.sorted {
-		e := ix.tags[id]
-		if _, done := tiers[id]; done || (!anyNS && e.ns != ns) {
-			continue
+	// Every match contains every trigram. Iterate just the rarest one's
+	// candidates and check the full string, without allocating an intersection.
+	var candidates *roaring.Bitmap
+	for i := 0; i+3 <= len(p); i++ {
+		b := ix.trigrams[p[i:i+3]]
+		if b == nil {
+			return
 		}
-		i := strings.Index(e.lower, p)
-		if i <= 0 {
-			continue // (none - or the start: matchPrefix has those)
+		if candidates == nil || b.GetCardinality() < candidates.GetCardinality() {
+			candidates = b
 		}
-		tier := uint8(2)
-		if wordStart(e.lower, i, p) {
-			tier = 1
-		}
-		tiers[id] = tier
-		ids = append(ids, id)
 	}
-	return ids, tiers
+	// A trailing colon already matched the whole namespace in matchPrefix.
+	prefixNS, allNS := ix.nsByName[strings.TrimSuffix(p, ":")]
+	allNS = allNS && anyNS && strings.HasSuffix(p, ":")
+	visit := func(id uint32) bool {
+		e := ix.tags[id]
+		if !e.known || (!anyNS && e.ns != ns) || (allNS && e.ns == prefixNS) {
+			return true
+		}
+		if i := strings.Index(e.lower, p); i > 0 {
+			if wordStart(e.lower, i, p) {
+				consider(id, 1)
+			} else {
+				consider(id, 2)
+			}
+		}
+		return true
+	}
+	if candidates != nil {
+		candidates.Iterate(visit)
+		return
+	}
+	// Two-byte searches have no trigram. Scan in memory order.
+	for id := range ix.tags {
+		visit(uint32(id))
+	}
 }
 
 // wordStart says whether p is somewhere in name at the start of a word (after '_', '-', '(', ...), its first match
@@ -146,7 +162,7 @@ func wordStart(name string, i int, p string) bool {
 
 // matchPrefix finds tags whose name starts with the prefix ("ns:prefix" limits
 // it to a namespace).
-func (ix *Index) matchPrefix(text string) []uint32 {
+func (ix *Index) matchPrefix(text string, consider func(uint32, uint8)) {
 	t := tag.Split(text, ix.isNamespace)
 	if ns, rest, ok := strings.Cut(text, ":"); ok && rest == "" && ix.isNamespace(ns) {
 		// "artist:" alone: every tag in the namespace.
@@ -157,18 +173,25 @@ func (ix *Index) matchPrefix(text string) []uint32 {
 		ns = ix.nsByName[strings.ToLower(t.Namespace)]
 	}
 	p := strings.ToLower(t.Name)
+	if p == "" && !anyNS {
+		for id, e := range ix.tags {
+			if e.known && e.ns == ns {
+				consider(uint32(id), 0)
+			}
+		}
+		return
+	}
 	lo, _ := slices.BinarySearchFunc(ix.sorted, p, func(id uint32, s string) int {
 		return strings.Compare(ix.tags[id].lower, s)
 	})
-	var out []uint32
+
 	for _, id := range ix.sorted[lo:] {
 		e := ix.tags[id]
 		if !strings.HasPrefix(e.lower, p) {
 			break
 		}
 		if anyNS || e.ns == ns {
-			out = append(out, id)
+			consider(id, 0)
 		}
 	}
-	return out
 }

@@ -345,18 +345,7 @@ func (ix *Index) sortIDs(bm *roaring.Bitmap, s search.Sort, limit int) ([]uint32
 		// Each file gets its own place from the seed (a hash of seed and ID), so
 		// a file added later lands somewhere in the order without reshuffling
 		// the others (a shuffle of the whole list would).
-		// Key and ID packed in one number (the key's top half, then the ID): a
-		// plain sort of numbers, and ties broken by ID.
-		ids := bm.ToArray()
-		packed := make([]uint64, len(ids))
-		for i, id := range ids {
-			packed[i] = mix64(uint64(seed)^uint64(id)*0x9e3779b97f4a7c15)&^0xffffffff | uint64(id)
-		}
-		slices.Sort(packed)
-		for i, v := range packed {
-			ids[i] = uint32(v)
-		}
-		return ids[:want], seed
+		return randomOrder(bm.ToArray(), uint64(seed), want), seed
 	}
 
 	key := ix.sortKey(s.Field)
@@ -498,4 +487,65 @@ func mix64(x uint64) uint64 {
 	x ^= x >> 27
 	x *= 0x94d049bb133111eb
 	return x ^ (x >> 31)
+}
+
+// randomOrder uses the same 32-bit key as the packed comparison sort.
+// Bitmap iteration gives us ascending IDs, so stable passes preserve the tie break.
+func randomOrder(ids []uint32, seed uint64, want int) []uint32 {
+	key := func(id uint32) uint32 { return uint32(mix64(seed^uint64(id)*0x9e3779b97f4a7c15) >> 32) }
+	if len(ids) < 4096 {
+		return sortRandomBucket(ids, seed, want)
+	}
+	// A short page only needs the leading buckets, including all ties at the cutoff.
+	var counts [4][256]int
+	for _, id := range ids {
+		k := key(id)
+		counts[0][byte(k)]++
+		counts[1][byte(k>>8)]++
+		counts[2][byte(k>>16)]++
+		counts[3][byte(k>>24)]++
+	}
+	if want < len(ids)/8 {
+		end, limit := 0, 0
+		for end < want {
+			end += counts[3][limit]
+			limit++
+		}
+		first := make([]uint32, 0, end)
+		for _, id := range ids {
+			if int(key(id)>>24) < limit {
+				first = append(first, id)
+			}
+		}
+		return sortRandomBucket(first, seed, want)
+	}
+
+	// Stable least-significant-byte first passes alternate two ID buffers.
+	tmp := make([]uint32, len(ids))
+	for pass := range counts {
+		offsets := &counts[pass]
+		n := 0
+		for i, size := range offsets {
+			offsets[i], n = n, n+size
+		}
+		for _, id := range ids {
+			bucket := byte(key(id) >> (8 * pass))
+			tmp[offsets[bucket]] = id
+			offsets[bucket]++
+		}
+		ids, tmp = tmp, ids
+	}
+	return ids[:want]
+}
+
+func sortRandomBucket(ids []uint32, seed uint64, want int) []uint32 {
+	packed := make([]uint64, len(ids))
+	for i, id := range ids {
+		packed[i] = mix64(seed^uint64(id)*0x9e3779b97f4a7c15)&^0xffffffff | uint64(id)
+	}
+	slices.Sort(packed)
+	for i, v := range packed[:want] {
+		ids[i] = uint32(v)
+	}
+	return ids[:want]
 }

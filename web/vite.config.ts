@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
@@ -14,6 +15,10 @@ const toBackend = { target: backend, changeOrigin: true, headers: { origin: back
 // (src/demo), into dist-demo for the website (its base: where the site serves it, DEMO_BASE).
 export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
+  // The first released heading, skipping Unreleased. Keep the full history off the startup path.
+  define: {
+    __VITRINE_RELEASE__: JSON.stringify(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8').match(/^## v?(\d+\.\d+\.\d+(?:-hotfix)?)/m)?.[1] ?? ''),
+  },
   base: mode === 'demo' ? (process.env.DEMO_BASE ?? '/demo/app/') : '/',
   build: {
     outDir: mode === 'demo' ? 'dist-demo' : '../internal/server/web/app',

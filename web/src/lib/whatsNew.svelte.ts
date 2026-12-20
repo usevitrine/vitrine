@@ -16,6 +16,8 @@ async function released(): Promise<ChangelogVersion[]> {
   return readChangelog(md).filter((v) => versionOf(v.title));
 }
 
+declare const __VITRINE_RELEASE__: string;
+
 class WhatsNew {
   /** The versions shown in the window (null: closed). */
   shown = $state<ChangelogVersion[] | null>(null);
@@ -28,13 +30,15 @@ class WhatsNew {
     this.checked = true;
     await settings.whenSynced(5000);
     if (!settings.isSynced) return void (this.checked = false); // (offline: the next time)
-    const all = await released().catch(() => []);
-    if (!all.length) return;
-    this.latest = versionOf(all[0].title);
+    this.latest = __VITRINE_RELEASE__;
+    if (!this.latest) return;
     const seen = settings.whatsNewSeen;
     if (seen === this.latest) return;
+    if (!settings.whatsNew) return void (settings.whatsNewSeen = this.latest);
+    const all = await released().catch(() => []);
+    if (!all.length) return void (this.checked = false);
     const fresh = seen ? newerThan(all, seen) : all.slice(0, 1);
-    if (!settings.whatsNew || !fresh.length) return void (settings.whatsNewSeen = this.latest); // (off, or gone back)
+    if (!fresh.length) return void (settings.whatsNewSeen = this.latest); // (off, or gone back)
     this.shown = fresh.slice(0, 5);
   }
 
@@ -48,8 +52,7 @@ class WhatsNew {
   /** The installed version counts as seen (the first steps just finished: nothing new to tell). */
   async markSeen() {
     this.checked = true; // (no window this time)
-    const all = await released().catch(() => []);
-    if (all.length) settings.whatsNewSeen = versionOf(all[0].title);
+    if (__VITRINE_RELEASE__) settings.whatsNewSeen = __VITRINE_RELEASE__;
   }
 }
 

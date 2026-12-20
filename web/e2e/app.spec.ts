@@ -142,6 +142,14 @@ test('top bar: menu button, logo and the file count above the search bar', async
   await expect(page.locator('.topbar .count')).toBeVisible();
 });
 
+test('navigation: reduced motion also disables the drawer backdrop fade', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.locator('#nav-drawer')).toBeVisible();
+  expect(await page.locator('.shell > .backdrop').evaluate((el) => el.getAnimations().some((a) => Number(a.effect?.getTiming().duration) > 1))).toBe(false);
+});
+
 test('navigation: a drawer behind the menu button on every device', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -1217,6 +1225,22 @@ test('viewer: swiping to a video is clean (poster, created as the move starts, t
 test('downloads: pause, resume, reorder, remove, retry (offline test sites)', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop-webkit', 'one run is enough: the server-side queue is shared');
   test.setTimeout(90_000); // (~45 s alone - the slow test site's downloads take their time)
+  // This scenario needs one running search and two waiting. The app defaults to three running.
+  const previous = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).siteDownloads ?? 3);
+  const setLimit = (siteDownloads: number) => page.evaluate(async (n) =>
+    (await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ siteDownloads: n }) })).status,
+    siteDownloads);
+  const ids: number[] = [];
+  try {
+    expect(await setLimit(1)).toBe(200);
+    await exerciseQueue(page, ids);
+  } finally {
+    await setLimit(previous);
+    for (const id of ids) await removeDownload(page, id);
+  }
+});
+
+async function exerciseQueue(page: Page, ids: number[]) {
   await page.goto('/downloads');
   const add = (site: string, query: string) =>
     page.evaluate(
@@ -1234,6 +1258,7 @@ test('downloads: pause, resume, reorder, remove, retry (offline test sites)', as
   const b = await add('test-slow', 'slow_b');
   const c = await add('test-slow', 'slow_c');
   const d = await add('test-down', 'down_a');
+  ids.push(a.id, b.id, c.id, d.id);
   const queue = page.locator('section.card', { has: page.getByRole('heading', { name: 'Queue' }) });
   const finished = page.locator('section.card', { has: page.getByRole('heading', { name: 'Finished' }) });
   const item = (q: string) => page.locator('.stack .item', { hasText: q });
@@ -1328,7 +1353,8 @@ test('downloads: pause, resume, reorder, remove, retry (offline test sites)', as
   }
   await expect(queue.getByText('Nothing waiting.', { exact: false })).toBeVisible();
   expect([a.id, b.id, c.id, d.id].every(Boolean)).toBe(true);
-});
+  ids.length = 0;
+}
 
 test('downloads: a site that keeps failing to answer pauses by itself - its download waits (not failed), Try now', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop-webkit', 'one run is enough: the server-side queue is shared');

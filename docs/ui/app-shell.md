@@ -10,10 +10,9 @@ The web client's setup (Svelte, build, embedding), the shell (top bar, menu, nav
   `/thumbs` to `VITRINE_BACKEND`, default `http://127.0.0.1:8080`).
 - **Shell**: login / first-run account setup; phone = tabs at the bottom (Library, Downloads, Tags, Settings),
   desktop (>= 900 px) = a sidebar. The Library stays mounted when switching tabs (keeps scroll and results).
-  **Screens on demand (2026-10-23)**: Downloads, Browse, Tags, Duplicates, Rankings, Settings and the first steps load
-  when first opened (`App.svelte` `loaders`; the main script went from 683 to 346 KB, 213 to 112 KB gzipped), and all of
-  them 3 s after the start, so opening one later is instant - offline too (the service worker keeps `/assets/`). The
-  Library and Comics stay in the main script.
+  **Screens on demand (2026-12-20)**. The Library stays in the main script. Comics and other secondary screens
+  load on demand. After 3 s the visible app warms remaining screens one at a time during idle periods for offline
+  use, then the changelog. A build-time version check lets What's New skip loading that text at startup when already seen.
   Catppuccin Mocha tokens, density by `pointer: coarse|fine`, safe areas, PWA manifest + icon.
 - **iOS hardening (2026-10-14)**: resized copies (renditions) for images over 4096 px on touch screens, no tile
   long-press callout, `touch-action: manipulation`, `100dvh`, the details sheet above the keyboard (`--kb` from

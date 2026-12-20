@@ -31,7 +31,6 @@
   import { newDownloadDialog } from './lib/newDownload.svelte';
   import Login from './screens/Login.svelte';
   import Library from './screens/Library.svelte';
-  import Comics from './screens/Comics.svelte';
   import { dupes } from './lib/dupes.svelte';
   import { trash } from './lib/trash.svelte';
   import Tour from './components/Tour.svelte';
@@ -43,6 +42,7 @@
   // The screens used now and then load when first opened (a smaller first load: Downloads alone is the biggest part of
   // the app), and all of them a moment after the start - so opening one later is instant, offline too.
   const loaders = {
+    comics: () => import('./screens/Comics.svelte'),
     downloads: () => import('./screens/Downloads.svelte'),
     browse: () => import('./screens/Browse.svelte'),
     tags: () => import('./screens/Tags.svelte'),
@@ -68,8 +68,35 @@
   });
   $effect(() => {
     if (DEMO) return; // (the website's demo shows the media screen only: the others would load for nothing)
-    const t = setTimeout(() => (Object.keys(loaders) as Lazy[]).forEach(want), 3000);
-    return () => clearTimeout(t);
+    // Keep offline navigation warm without starting every import on one frame.
+    const pending = (Object.keys(loaders) as Lazy[]).map((name) => () => want(name));
+    pending.push(() => {
+      void import('../../CHANGELOG.md?raw').catch(() => {});
+    });
+    let timer: number | undefined;
+    let idle: number | undefined;
+    const warm = () => {
+      if (document.hidden) return;
+      pending.shift()?.();
+      if (pending.length) timer = window.setTimeout(schedule, 120);
+    };
+    const schedule = () => {
+      if (document.hidden) return;
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(warm, { timeout: 600 });
+      else warm();
+    };
+    timer = window.setTimeout(schedule, 3000);
+    const resume = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (!document.hidden && pending.length) timer = window.setTimeout(schedule, 300);
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
   });
 
   let session = $state<Session | null>(null);
@@ -292,8 +319,8 @@
     </header>
 
     {#if drawer}
-      <div class="backdrop" role="presentation" onclick={() => (drawer = false)} transition:fade={{ duration: 150 }}></div>
-      <nav id="nav-drawer" class="drawer" aria-label={t('menu.main')} {@attach backClose(() => (drawer = false))} transition:glide={{ x: -300, duration: 200, opacity: 1 }}>
+      <div class="backdrop" role="presentation" onclick={() => (drawer = false)} transition:fade={{ duration: reduced() ? 0 : 150 }}></div>
+      <nav id="nav-drawer" class="drawer" aria-label={t('menu.main')} {@attach backClose(() => (drawer = false))} transition:glide={{ x: -340, duration: 200, opacity: 1 }}>
         <div class="brand"><Logo size={30} /></div>
         {#each tabs.filter(shown) as tab (tab.id ?? tab.screen)}
           {@const key = tab.id ?? tab.screen}
@@ -346,7 +373,7 @@
       <!-- The library stays mounted, so switching screens keeps its scroll position and results. -->
       <div class="screen" class:entering={!!leaving && router.screen === 'library'} class:leaving={leaving === 'library'} inert={leaving === 'library' || undefined} aria-hidden={leaving === 'library' || undefined} hidden={!onPage('library')}><Library /></div>
       <!-- Comics too, once opened (its search, scroll position and grid stay). -->
-      {#if comicsOpened}<div class="screen" class:entering={!!leaving && router.screen === 'comics'} class:leaving={leaving === 'comics'} inert={leaving === 'comics' || undefined} aria-hidden={leaving === 'comics' || undefined} hidden={!onPage('comics')}><Comics /></div>{/if}
+      {#if comicsOpened && lazy.comics}{@const Comics = lazy.comics}<div class="screen" class:entering={!!leaving && router.screen === 'comics'} class:leaving={leaving === 'comics'} inert={leaving === 'comics' || undefined} aria-hidden={leaving === 'comics' || undefined} hidden={!onPage('comics')}><Comics /></div>{/if}
       <!-- Browse too, once opened (its search and results stay). -->
       {#if browseOpened && lazy.browse}{@const Browse = lazy.browse}<div class="screen" class:entering={!!leaving && router.screen === 'browse'} class:leaving={leaving === 'browse'} inert={leaving === 'browse' || undefined} aria-hidden={leaving === 'browse' || undefined} hidden={!onPage('browse')}><Browse /></div>{/if}
       {#if onPage('downloads') && lazy.downloads}{@const Downloads = lazy.downloads}<div class="screen" class:entering={!!leaving && router.screen === 'downloads'} class:leaving={leaving === 'downloads'} inert={leaving === 'downloads' || undefined} aria-hidden={leaving === 'downloads' || undefined}><Downloads /></div>{/if}
