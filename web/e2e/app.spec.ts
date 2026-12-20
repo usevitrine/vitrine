@@ -11930,6 +11930,8 @@ test('subscriptions: pick several as tags are picked (hold one, tap more; the ro
   await page.goto('/downloads');
   const tag = test.info().project.name.replace(/\W/g, '');
   const ids: number[] = await page.evaluate(async (tag) => {
+    // First checks change the default "next" order while the pointer is down.
+    localStorage.setItem('vitrine.subSort', 'name');
     const out: number[] = [];
     for (const q of ['bulk_a', 'bulk_b', 'bulk_c'])
       out.push((await (await fetch('/api/subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: 'test-down', query: q + '_' + tag, interval: 604800, initial_max: 0 }) })).json()).id);
@@ -11943,12 +11945,9 @@ test('subscriptions: pick several as tags are picked (hold one, tap more; the ro
   const menu = () => page.getByRole('dialog', { name: /subscriptions? picked/ });
   // Pressing and holding one starts picking with it (as a tag in the details); taps pick more.
   const hold = async (q: string) => {
-    await row(q).scrollIntoViewIfNeeded();
-    const b = (await row(q).locator('.facts').boundingBox())!;
-    await page.mouse.move(b.x + 10, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(650);
-    await page.mouse.up();
+    // Let Playwright check that the target is stable and receives the press.
+    await row(q).locator('.facts').click({ delay: 650 });
+    await expect(row(q)).toHaveClass(/picked/);
   };
   const pick = async (...qs: string[]) => {
     await hold(qs[0]);
@@ -11956,7 +11955,6 @@ test('subscriptions: pick several as tags are picked (hold one, tap more; the ro
     await expect(fab(qs.length)).toBeVisible();
   };
   await pick('bulk_a', 'bulk_b');
-  await expect(row('bulk_a')).toHaveClass(/picked/);
   // Each card has its round check while picking - filled when picked - first on its first line.
   await expect(row('bulk_a').locator('.pick-check.on')).toBeVisible();
   await expect(row('bulk_c').locator('.pick-check:not(.on)')).toBeVisible();
