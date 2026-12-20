@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Improved
+
+- **New logo**: Vitrine’s V now looks like a folded ribbon. On iPhone, add Vitrine to your Home Screen again to see the new icon.
+
 ## 1.7.4 - 2026-12-05
 
 ### Fixed

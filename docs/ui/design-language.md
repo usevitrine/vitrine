@@ -348,13 +348,13 @@ Palette: https://catppuccin.com/palette
   button and icon-link styles, chips, chart columns): moving between two neighbors, one fading out while the
   other faded in looked like a flicker. A test checks every clickable element on each screen for a background
   transition.
-- **The logo (2026-10-20)**: the letter V cut like a crystal - each arm a lit and a shaded face, in a mauve-to-pink
-  gradient (#cba6f7 -> #f5c2e7) on the base color - picked from a sheet of ideas (a gem as the V). The wordmark is the
+- **The logo (2026-12-20)**: a folded V with a shaded mauve back and a mauve-to-pink front. The broad ribbon
+  keeps its shape at favicon size. The wordmark is the
   mark as the V of "Vitrine" ("itrine" in the app's font, `Logo.svelte`; `size` = the mark's height). Sources in
   web/public: icon.svg (rounded square: favicon, the splash - inline in index.html too), icon-square.svg (full-bleed:
   icon-180.png for iOS and the launch images), icon-maskable.svg (Android's crop, mark in the safe zone), badge.svg
   (notification icon, a white V). PNGs: `vips copy "x.svg[scale=N]" x.png`. The service worker's shell cache became
-  v2 so devices fetch the new icons, and every icon and launch-image address carries ?v=2 (raise it when the logo
+  v3 so devices fetch the new icons, and every icon and launch-image address carries ?v=4 (raise it when the logo
   changes: browsers, Android - a changed manifest refreshes an installed app's icon - and saved copies then fetch it
   again). An iPhone keeps its Home Screen icon and launch screen from when the app was added: re-add it.
 - **Icons picked (2026-10-20)**: Library = stacked pictures with a mountain (`library`, also Settings > Library);

@@ -1,26 +1,17 @@
 <script lang="ts">
-  // The Vitrine mark - the letter V cut like a crystal (each arm a lit and a
-  // shaded face; public/icon.svg has the same) - and the wordmark, where the
-  // mark is the V of "Vitrine". size: about the height of the mark.
+  // The folded ribbon is also the first letter of the wordmark.
   let { size = 26, wordmark = true }: { size?: number; wordmark?: boolean } = $props();
   const id = $props.id(); // (each logo's own gradient)
-  const faces: [string, number][] = [
-    ['11,14 23,14 32,40 32,54', 0.22],
-    ['11,14 32,54 21,40', -0.05],
-    ['41,14 53,14 32,54 32,40', -0.12],
-    ['53,14 43,40 32,54', -0.28],
-  ];
 </script>
 
 <span class="logo" style:--size="{size}px" role="img" aria-label="Vitrine">
-  <svg class="mark" viewBox="10 13 44 42" aria-hidden="true">
+  <svg class="mark" viewBox="7 13 50 42" aria-hidden="true">
     <defs>
-      <linearGradient id="{id}-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cba6f7" /><stop offset="1" stop-color="#f5c2e7" /></linearGradient>
+      <linearGradient id="{id}-g" x2="1" y2="1"><stop stop-color="#cba6f7"/><stop offset="1" stop-color="#f5c2e7"/></linearGradient>
+      <linearGradient id="{id}-r" x2="0" y2="1"><stop stop-color="#cba6f7"/><stop offset="1" stop-color="#8662c4"/></linearGradient>
     </defs>
-    {#each faces as [points, shade] (points)}
-      <polygon {points} fill="url(#{id}-g)" />
-      <polygon {points} fill={shade > 0 ? '#fff' : '#1e1e2e'} opacity={Math.abs(shade)} />
-    {/each}
+    <path fill="url(#{id}-r)" d="M8 14H15Q25 14 29 27L38 49Q31 59 24 48Z"/>
+    <path fill="url(#{id}-g)" d="M22 44C34 44 34 14 50 14H56L40 48Q37 54 32 54Q26 54 22 44Z"/>
   </svg>
   {#if wordmark}<span class="name" aria-hidden="true">itrine</span>{/if}
 </span>
@@ -32,13 +23,13 @@
     line-height: 1;
   }
   .mark {
-    width: calc(var(--size) * 0.8);
+    width: calc(var(--size) * 0.9167);
     height: calc(var(--size) * 0.77);
     flex: none;
   }
   .name {
     /* The mark is the word's V: the rest of it sits on the same line, close to it. */
-    margin-left: calc(var(--size) * -0.04);
+    margin-left: calc(var(--size) * -0.02);
     color: var(--text);
     font-weight: 700;
     font-size: calc(var(--size) * 0.72);

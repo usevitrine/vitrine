@@ -20,7 +20,7 @@
 const THUMBS_PREFIX = 'vitrine-thumbs-';
 const THUMB_STATE = 'vitrine-thumbs-state';
 const API = 'vitrine-api-v1';
-const SHELL = 'vitrine-shell-v2'; // (v2: the new icons - icons are kept for good, so a new name)
+const SHELL = 'vitrine-shell-v3'; // (v3: the ribbon icons - icons are kept for good, so a new name)
 const MAX_SHELL = 80;
 // The app's own files outside /assets/ (icons, the web app manifest).
 const SHELL_FILES = /^\/(icon[^/]*\.(png|svg)|manifest\.webmanifest)$/;
@@ -311,8 +311,8 @@ self.addEventListener('push', (e) => {
       self.registration.showNotification(d.title || 'Vitrine', {
         body: d.body || '',
         tag: d.tag || undefined,
-        icon: '/icon-192.png?v=2',
-        badge: '/badge-96.png', // Android's status bar (one color)
+        icon: '/icon-192.png?v=4',
+        badge: '/badge-96.png?v=4', // Android's status bar (one color)
         data: { url: d.url || '/' },
       }),
       updateBadge(),

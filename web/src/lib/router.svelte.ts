@@ -82,7 +82,7 @@ class Router {
     // A tapped notification that started the app on an iPhone: the page it's for, left by the service worker (whoever
     // deletes the note acts on it - the worker tells a window it finds itself).
     globalThis.caches
-      ?.open('vitrine-shell-v2')
+      ?.open('vitrine-shell-v3')
       .then(async (c) => {
         const note = await c.match('/open-next');
         if (!note || !(await c.delete('/open-next'))) return;

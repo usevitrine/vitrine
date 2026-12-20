@@ -7,10 +7,10 @@ export async function refreshShell(): Promise<string> {
   if (!resp.ok) throw new Error(`the page: ${resp.status}`);
   const src = (await resp.clone().text()).match(/src="(\/assets\/[^"]+\.js)"/)?.[1] ?? '';
   // The service worker's copy of the page - in its page cache, whatever its version
-  // (vitrine-shell-v2, ...; writing to an old name left the stale copy: a reload loop).
+  // (vitrine-shell-v3, ...; writing to an old name left the stale copy: a reload loop).
   if (typeof caches !== 'undefined') {
     const shells = (await caches.keys()).filter((k) => k.startsWith('vitrine-shell-'));
-    for (const k of shells.length ? shells : ['vitrine-shell-v2']) await (await caches.open(k)).put('/', resp.clone());
+    for (const k of shells.length ? shells : ['vitrine-shell-v3']) await (await caches.open(k)).put('/', resp.clone());
   }
   return src;
 }

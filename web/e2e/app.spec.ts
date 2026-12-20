@@ -3620,7 +3620,7 @@ test('after an update the app starts once, on the new version: the server\'s pag
   const own = await page.evaluate(() => document.querySelector('script[type="module"][src]')!.getAttribute('src'));
   // The device keeps an older version's page (its script gone from the server now).
   await page.evaluate(async () => {
-    const cache = await caches.open('vitrine-shell-v2');
+    const cache = await caches.open('vitrine-shell-v3');
     const text = await (await cache.match('/'))!.text();
     await cache.put('/', new Response(text.replace(/\/assets\/index-[^"]+\.js/, '/assets/index-older.js'), { headers: { 'Content-Type': 'text/html' } }));
   });
@@ -3642,12 +3642,12 @@ test('a notification that started the app on an iPhone: the app goes to its page
   await expect(page.locator('.tile img.in').first()).toBeVisible();
   const note = (at: number) =>
     page.evaluate(async (at) => {
-      await (await caches.open('vitrine-shell-v2')).put('/open-next', new Response(JSON.stringify({ path: '/downloads', at })));
+      await (await caches.open('vitrine-shell-v3')).put('/open-next', new Response(JSON.stringify({ path: '/downloads', at })));
     }, at);
   await note(Date.now());
   await page.reload();
   await expect(page).toHaveURL(/\/downloads$/);
-  expect(await page.evaluate(async () => !!(await (await caches.open('vitrine-shell-v2')).match('/open-next')))).toBe(false);
+  expect(await page.evaluate(async () => !!(await (await caches.open('vitrine-shell-v3')).match('/open-next')))).toBe(false);
   // An old note (a start long after the tap) is dropped.
   await page.goto('/');
   await note(Date.now() - 60_000);
@@ -7064,7 +7064,7 @@ test('the home-screen app has a launch screen for each iPhone size (the splash, 
   const links = page.locator('link[rel="apple-touch-startup-image"]');
   expect(await links.count()).toBeGreaterThan(10);
   const href = await page.locator('link[rel="apple-touch-startup-image"][media*="393px"]').getAttribute('href');
-  expect(href).toBe('/startup.png?w=1179&h=2556&top=177&scale=3&v=2'); // (v: raised when the logo changes)
+  expect(href).toBe('/startup.png?w=1179&h=2556&top=177&scale=3&v=4'); // (v: raised when the logo changes)
   const size = await page.evaluate(async (href) => {
     const r = await fetch(href!, { credentials: 'omit' }); // iOS asks without the login
     const b = new DataView(await r.arrayBuffer());
