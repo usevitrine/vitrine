@@ -36,9 +36,10 @@ export function overlayScroll(target: HTMLElement | 'page', axis: 'x' | 'y' = 'y
   const at = () => (axis === 'x' ? el.scrollLeft : page ? scrollY : el.scrollTop);
   // (instantly: a page that scrolls smoothly for its links cut each step of a drag short)
   const go = (v: number) => (page ? window : el).scrollTo(axis === 'x' ? { left: v, behavior: 'instant' } : { top: v, behavior: 'instant' });
-  // The page's thumb runs from under its header to the bottom of the window.
-  const head = () => (page ? (document.querySelector<HTMLElement>('header.top')?.offsetHeight ?? 0) : 0);
-  const track = () => (page ? innerHeight - head() : view());
+  // A floating header covers the start of the track, including the thumb's hit area.
+  const bar = axis === 'y' && el.classList.contains('page') ? el.closest('.shell')?.querySelector<HTMLElement>('header.topbar') : null;
+  const head = () => (page ? document.querySelector<HTMLElement>('header.top')?.offsetHeight : bar?.offsetHeight) ?? 0;
+  const track = () => view() - head();
 
   let hideTimer = 0;
   let dragging: { p: number; at: number } | null = null;
@@ -73,7 +74,7 @@ export function overlayScroll(target: HTMLElement | 'page', axis: 'x' | 'y' = 'y
       thumb.style.top = `${y0 + el.clientHeight - 8}px`;
     } else {
       thumb.style.height = `${size}px`;
-      thumb.style.top = `${y0 + off}px`;
+      thumb.style.top = `${y0 + head() + off}px`;
       thumb.style.right = `${c.clientWidth - (x0 + el.clientWidth) + 2}px`;
     }
   }
@@ -136,6 +137,7 @@ export function overlayScroll(target: HTMLElement | 'page', axis: 'x' | 'y' = 'y
   const ro = new ResizeObserver(() => place());
   const watched = page ? document.body : el;
   ro.observe(watched);
+  if (bar) ro.observe(bar);
   for (const c of watched.children) ro.observe(c);
   const mo = new MutationObserver(() => {
     for (const c of watched.children) ro.observe(c);

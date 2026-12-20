@@ -58,7 +58,14 @@
   function enter(node: Element, { x = 0, y = 0 } = {}) {
     if (reduced()) return { duration: 0 };
     onPixels(node);
-    return { duration: 310, easing: quadOut, css: (t: number, u: number) => `opacity: ${t}; transform: translate(${u * x}px, ${u * y}px)` };
+    // Settle the short desktop lift while the text is still fading in. A skipped
+    // frame near the end should change only opacity, not move a whole page of text.
+    return {
+      duration: 310,
+      easing: quadOut,
+      css: (t: number, u: number) =>
+        `opacity: ${t}; transform: translate3d(${u * x}px, ${u * u * y}px, 0)`,
+    };
   }
   function leave(node: Element) {
     if (reduced()) return { duration: 0 };

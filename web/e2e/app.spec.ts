@@ -116,6 +116,29 @@ async function shownSort(page: import('@playwright/test').Page) {
   return `${dir} ${field}`;
 }
 
+test('top bar: the file count stays in place as the first search finishes', async ({ page }) => {
+  // Keep the optional wrench from sliding in during the measurement.
+  await page.route('**/api/repairs', (route) => route.fulfill({ json: { repairs: [] } }));
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/search?*', async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const count = page.locator('.topbar .count');
+  let before;
+  try {
+    await page.goto('/');
+    await expect(count).toHaveText('Searching…');
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    before = await count.boundingBox();
+  } finally {
+    release();
+  }
+  await expect(count).toHaveText('26 files');
+  expect(await count.boundingBox()).toEqual(before);
+});
+
 test('top bar: menu button, logo and the file count above the search bar', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('navigation')).toHaveCount(0);

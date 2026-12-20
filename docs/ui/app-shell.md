@@ -3,6 +3,11 @@
 The web client's setup (Svelte, build, embedding), the shell (top bar, menu, navigation, back), first run and first steps, the service worker and offline thumbnails, live updates, start-up and new versions, the home-screen app on iOS.
 
 ## As built (web client, from 2026-10-14 on)
+- **Library count (2026-12-20)**. The live region fills the top bar's spare space and aligns text to
+  the end. Replacing the search status with the result count keeps the same box. The optional repairs
+  button can still slide in alongside it when an update needs attention.
+- **Page scrollbars (2026-12-20)**. The floating thumb on full-height pages starts below the top
+  bar so its entire hit area stays reachable. The track follows changes in header height.
 - `web/`: Svelte 5.57 + TypeScript 6 (strict, `svelte-check` clean) + Vite 8, no UI framework or router library;
   ~33 KB gzipped JS. `npm run build` writes into `internal/server/web/app/` (git-ignored), which the Go binary
   embeds; without it the server shows a "web app not built" page and the API still works. The Dockerfile has a Node

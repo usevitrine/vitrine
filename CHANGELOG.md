@@ -15,6 +15,8 @@ shows this too (Settings > Help & about).
 ### Fixed
 
 - Settings and Tags switch sections more smoothly, and the menu shadow no longer disappears abruptly as the drawer closes.
+- The file count stays in place when the first library search finishes.
+- The scrollbar on Settings, Tags, Downloads and Rankings can be dragged from the very top without the header getting in the way.
 - Reduced motion now also applies to the menu backdrop and repair list.
 
 ## 1.7.4 - 2026-12-05

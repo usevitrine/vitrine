@@ -533,6 +533,9 @@
   }
   /* The file count in the top bar. */
   .count {
+    /* Own the spare space so the live region stays put as its text changes. */
+    flex: 1;
+    text-align: end;
     padding: 0 6px;
     color: var(--subtext);
     font-size: var(--font-small);
