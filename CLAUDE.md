@@ -14,6 +14,8 @@ Also read **`CLAUDE.local.md`** if it exists: the author's own setup, deployment
 the repo will be public).
 
 ## Always
+- Before using a third-party library or framework API, use Context7 to check the documentation for the
+  project's installed version. If Context7 or that version is unavailable, consult the official documentation directly.
 - Never print secrets (API keys, credentials, tokens, Web Push keys), not even partially.
 - Nothing personal or setup-specific in tracked files; neutral examples (`blue_sky`, `some_artist`, safebooru.org).
 - American spelling; UI texts in `locales/en-US.json` (+ en-GB when it differs), `npm run i18n:check` must pass.
