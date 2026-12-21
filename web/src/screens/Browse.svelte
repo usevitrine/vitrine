@@ -6,7 +6,6 @@
   import { onMount, untrack } from 'svelte';
   import { reveal, pop, glide, swap } from '../lib/motion';
   import { read, write } from '../lib/storage';
-  import { fade } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { api, type BrowseGallery } from '../lib/api';
   import { openSiteDownload } from '../lib/newDownload.svelte';
@@ -268,7 +267,7 @@
     {/if}
     {#if results.loadingMore && results.total > 0}
       <!-- The site's next page on its way. -->
-      <div class="more" role="status" aria-label={t('browse.loadingMore')} transition:fade={{ duration: 150 }}><span class="spinner small"></span></div>
+      <div class="more" role="status" aria-label={t('browse.loadingMore')} transition:swap={{ duration: 150 }}><span class="spinner small"></span></div>
     {/if}
   </div>
   {#if selection.active}<SelectionBar />{/if}

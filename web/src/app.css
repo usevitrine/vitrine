@@ -202,7 +202,8 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--overlay0);
+  color: var(--subtext);
+  opacity: 1;
 }
 
 input:not([type='checkbox'], [type='radio'], [type='range']):focus,

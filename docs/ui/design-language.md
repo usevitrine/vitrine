@@ -1,5 +1,10 @@
 # Design language
 
+**Readability and motion (2026-12-21)**. Input hints use the existing subtext color at full opacity.
+The notification and download menus respect reduced motion when rows reorder, as does the Browse
+loading indicator. Rankings removes its loading row before fading in the empty card, so both
+never take up space together.
+
 **Toast controls (2026-12-21)**. Only the action button and stack expansion control receive taps.
 The rest of a toast lets taps reach the page underneath, including tags in the phone details panel.
 

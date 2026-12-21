@@ -11,14 +11,16 @@ shows this too (Settings > Help & about).
 
 - Large libraries load random results faster, and tag suggestions appear sooner as you type.
 - Opening the library loads less code up front. Downloads combines refreshes when several updates arrive together.
+- Large download queues open faster and use less memory while folded.
+- Search hints and other placeholder text are easier to read.
 
 ### Fixed
 
 - Confirmation messages with an Undo button now let you tap tags underneath the message text.
 - Settings and Tags switch sections more smoothly, and the menu shadow no longer disappears abruptly as the drawer closes.
-- The file count stays in place when the first library search finishes.
+- File and comic counts stay in place when the first search finishes. The empty Rankings card stays put as it appears.
 - The scrollbar on Settings, Tags, Downloads and Rankings can be dragged from the very top without the header getting in the way.
-- Reduced motion now also applies to the menu backdrop and repair list.
+- Reduced motion now also applies to the menu backdrop, repair list, notification and download menus, and Browse loading indicator.
 
 ## 1.7.4 - 2026-12-05
 

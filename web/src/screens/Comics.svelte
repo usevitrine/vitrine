@@ -700,6 +700,8 @@
     }
   }
   .count {
+    flex: 1;
+    text-align: end;
     padding: 0 6px;
     color: var(--subtext);
     font-size: var(--font-small);

@@ -3,7 +3,7 @@
 The web client's setup (Svelte, build, embedding), the shell (top bar, menu, navigation, back), first run and first steps, the service worker and offline thumbnails, live updates, start-up and new versions, the home-screen app on iOS.
 
 ## As built (web client, from 2026-10-14 on)
-- **Library count (2026-12-20)**. The live region fills the top bar's spare space and aligns text to
+- **Library and Comics counts (2026-12-21)**. The live region fills the top bar's spare space and aligns text to
   the end. Replacing the search status with the result count keeps the same box. The optional repairs
   button can still slide in alongside it when an update needs attention.
 - **Page scrollbars (2026-12-20)**. The floating thumb on full-height pages starts below the top

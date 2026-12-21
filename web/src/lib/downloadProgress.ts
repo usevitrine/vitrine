@@ -33,3 +33,14 @@ export function progress(s: DownloadSearch, files: FileProgress[], gallery: bool
   if (goal <= 0) return s.state === 'done' ? 1 : 0;
   return Math.min(1, s.handled / goal);
 }
+
+/** Preserve the order of both sites and downloads without copying each growing list. */
+export function bySite<T extends { site: string }>(items: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const group = groups.get(item.site);
+    if (group) group.push(item);
+    else groups.set(item.site, [item]);
+  }
+  return Array.from(groups, ([site, list]) => ({ site, list }));
+}

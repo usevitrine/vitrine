@@ -116,27 +116,56 @@ async function shownSort(page: import('@playwright/test').Page) {
   return `${dir} ${field}`;
 }
 
-test('top bar: the file count stays in place as the first search finishes', async ({ page }) => {
-  // Keep the optional wrench from sliding in during the measurement.
-  await page.route('**/api/repairs', (route) => route.fulfill({ json: { repairs: [] } }));
+for (const [route, total] of [['/', '26 files'], ['/comics', '2 comics']]) {
+  test(`top bar: the count stays in place as the first search finishes on ${route}`, async ({ page }) => {
+    // Keep the optional wrench from sliding in during the measurement.
+    await page.route('**/api/repairs', (route) => route.fulfill({ json: { repairs: [] } }));
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/search?*', async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    const count = page.locator('.topbar .count');
+    let before;
+    try {
+      await page.goto(route);
+      await expect(count).toHaveText('Searching…');
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      before = await count.boundingBox();
+    } finally {
+      release();
+    }
+    await expect(count).toHaveText(total);
+    expect(await count.boundingBox()).toEqual(before);
+  });
+}
+
+test('rankings: the empty card starts at its final position after a slow response', async ({ page }) => {
   let release!: () => void;
   const waiting = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/search?*', async (route) => {
+  await page.route('**/api/rankings?*', async (route) => {
     await waiting;
-    await route.continue();
+    await route.fulfill({ json: { first: 0, days: [], files: [] } });
   });
-  const count = page.locator('.topbar .count');
-  let before;
   try {
-    await page.goto('/');
-    await expect(count).toHaveText('Searching…');
-    await page.evaluate(() => document.fonts.ready.then(() => true));
-    before = await count.boundingBox();
+    await page.goto('/rankings');
+    await expect(page.getByText('Counting…')).toBeVisible();
   } finally {
     release();
   }
-  await expect(count).toHaveText('26 files');
-  expect(await count.boundingBox()).toEqual(before);
+  const card = page.locator('.page-inner .card.empty');
+  await card.waitFor({ state: 'attached' });
+  const positions = await card.evaluate(async (el) => {
+    const top = () => el.getBoundingClientRect().top;
+    const samples = [top()];
+    for (let i = 0; i < 16; i++) {
+      await new Promise(requestAnimationFrame);
+      samples.push(top());
+    }
+    return samples;
+  });
+  expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1);
 });
 
 test('top bar: menu button, logo and the file count above the search bar', async ({ page }) => {
@@ -202,11 +231,18 @@ test('chip editor: OR alternative', async ({ page }) => {
   await expect(page.getByText(/^4 files/)).toBeVisible();
   await page.locator('.chip').first().click();
   await page.getByRole('button', { name: 'Add alternative (OR)' }).click();
-  await page.keyboard.type('red');
-  await page.keyboard.press('Escape'); // close suggestions
-  await page.keyboard.press('Enter');
+  const editor = page.getByRole('dialog', { name: 'Edit search chip' });
+  const alternative = editor.getByRole('combobox', { name: 'Chip text' }).last();
+  await alternative.fill('red');
+  // Escape dismisses suggestions first. Pressing it before they arrive closes the editor instead.
+  await expect(alternative).toHaveAttribute('aria-expanded', 'true');
+  await alternative.press('Escape');
+  await expect(alternative).toHaveAttribute('aria-expanded', 'false');
+  await alternative.press('Enter');
   await expect(page.getByText(/^6 files/)).toBeVisible();
   await expect(page.locator('.chip').first()).toContainText('OR');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
   // A group: each alternative has its own include/exclude toggle.
   await page.locator('.chip-main').first().click();
   await expect(page.getByRole('dialog', { name: 'Edit search chip' }).getByRole('button', { name: /^Included: exclude it/ })).toHaveCount(2);
@@ -796,20 +832,27 @@ test("phones: a tap on the viewer's controls right after a swipe presses it (the
 
 test('desktop: a trackpad - a swipe right after another (its glide still arriving) still goes on; the next swipe works without moving the pointer', async ({ page }) => {
   test.skip(isPhone(page), 'desktop only');
+  const start = Date.now();
+  await page.clock.install({ time: start });
   await page.goto('/?q=system:type%3Dimage');
   await page.locator('.tile').first().click();
   await expect(page.getByText(/^1 \/ /)).toBeVisible();
+  await expect(page.locator('.viewer:not(.hidden)')).toBeVisible();
   const box = (await page.locator('.stage').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   // Real wheel events (sent where the pointer is, as the browser does), the pointer not moving between swipes:
   // a swipe, its glide dying away, and the next swipe straight after.
   const swipe = [20, 35, 45, 40, 30, 20, 12, 8, 5, 3, 2, 1];
-  for (const d of swipe) await page.mouse.wheel(d, 0);
-  await expect(page.getByText(/^2 \/ /)).toBeVisible();
-  for (const d of swipe) await page.mouse.wheel(d, 0);
-  await expect(page.getByText(/^3 \/ /)).toBeVisible();
-  for (const d of swipe) await page.mouse.wheel(d, 0);
-  await expect(page.getByText(/^4 \/ /)).toBeVisible();
+  // Keep the native wheel events, but space them by 30 ms of page time.
+  // WebKit automation can take longer than the 150 ms gesture break between two steps.
+  await page.clock.pauseAt(start + 60_000);
+  for (const position of [2, 3, 4]) {
+    for (const d of swipe) {
+      await page.mouse.wheel(d, 0);
+      await page.clock.runFor(30);
+    }
+    await expect(page.getByText(new RegExp('^' + position + ' / '))).toBeVisible();
+  }
 });
 
 /** Simulated touch on the grid (Playwright's touchscreen can only tap). */
@@ -1244,6 +1287,27 @@ test('viewer: swiping to a video is clean (poster, created as the move starts, t
   await expect(video).toHaveClass(/shown/);
   await expect.poll(() => video.evaluate((v) => getComputedStyle(v).opacity)).toBe('1');
   await expect(page.locator('.viewer .slide[data-slot="1"] img')).toHaveCSS('visibility', 'hidden');
+});
+
+test('downloads: large folded queues keep the full count and expand in order', async ({ page }) => {
+  const searches = Array.from({ length: 50 }, (_, index) => ({
+    id: index + 1, query: `queued_${index + 1}`, site: 'test-down', state: 'queued',
+    max_posts: 0, site_total: 10, handled: 0, downloaded: 0, already: 0, deleted: 0,
+    skipped: 0, blacklisted: 0, position: index, failed: 0, created_at: Date.now(),
+  }));
+  await page.route('**/api/downloads', (route) => route.fulfill({
+    json: { sites: ['test-down'], searches, subscriptions: [], groups: [], refresh: [] },
+  }));
+  await page.goto('/downloads');
+  const site = page.locator('.queue-site');
+  const rows = site.locator('[data-dl]');
+  await expect(site.locator('.site-fold .count')).toHaveText('50');
+  await expect(rows).toHaveCount(3);
+  await site.locator('.unfold').click();
+  await expect(rows).toHaveCount(50);
+  expect(await rows.evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-dl'))))).toEqual(searches.map((s) => s.id));
+  await site.locator('.site-fold').click();
+  await expect(rows).toHaveCount(3);
 });
 
 test('downloads: pause, resume, reorder, remove, retry (offline test sites)', async ({ page }) => {
@@ -2839,6 +2903,8 @@ test('downloads: a failed search says when it tries again by itself', async ({ p
     .toBeGreaterThan(tries); // it ran again (the test site is down: failed again)
   await expect(row.locator('.state')).toHaveText('Failed');
   await expect(row.locator('.qsum')).toHaveText(/Trying again in/);
+  // Retry all can leave a different search at the front of this site's stack.
+  await unfoldStacks(finished);
   await rowMenu(page, 'the download retry_demo', 'Remove');
   expect(d.id).toBeTruthy();
 });
@@ -4088,7 +4154,8 @@ test('subscription groups: subscribe into a new or existing group, move, act on 
   await rowMenu(page, 'Favorites', 'Delete group');
   await expect(page.getByRole('alertdialog', { name: 'Delete the group "Favorites"?' })).toContainText('Its 3 subscriptions stay, in no group.');
   await confirmIn(page, 'Delete group');
-  await expect(card.getByRole('region', { name: /^Group / })).toHaveCount(0);
+  await expect(renamed).toHaveCount(0);
+  await expect(group).toHaveCount(0);
   await expect(card.locator('li .query')).toHaveCount(3); // still subscribed, now in no group
   for (const q of ['grp_a', 'grp_b', 'grp_c']) {
     await rowMenu(page, q, 'Unsubscribe');
@@ -8430,9 +8497,13 @@ test('new download: My favorites (a heart in the search box) fills in fav:me whe
   await expect(add).toBeChecked();
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/downloads') && r.method() === 'POST');
   await page.getByRole('button', { name: 'Download', exact: true }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ query: 'fav:me', favorite: true });
+  const request = await sent;
+  expect(request.postDataJSON()).toMatchObject({ query: 'fav:me', favorite: true });
   // A subscription to favorites goes in the site's own Favorites group: no group to pick.
   await expect(page.getByRole('combobox', { name: 'Search on the site' })).toHaveValue(''); // (the download went: the box empties)
+  // The worker's next test shares this server, including its failed downloads.
+  const { id } = await (await request.response())!.json();
+  expect((await page.request.post(`/api/downloads/${id}/remove`, { data: {} })).ok()).toBe(true);
   await page.getByRole('combobox', { name: 'Search on the site' }).fill('fav:me');
   await page.getByRole('button', { name: 'Repeat' }).click();
   await page.getByRole('option', { name: 'Every day' }).click();
@@ -8538,9 +8609,10 @@ test('hover zoom: the card never gets smaller than its tile either way while it 
   });
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await expect(page.locator('.tile.zoomed')).toHaveCount(1);
-  await page.waitForTimeout(600);
+  // Capture the full run of frames, even when the browser is busy.
+  await expect.poll(() => page.evaluate(() => (window as any).sizes.length)).toBe(40);
   const sizes: [number, number][] = await page.evaluate(() => (window as any).sizes);
-  expect(sizes.length).toBeGreaterThan(5);
+  expect(sizes.some(([w, h]) => w > tb.width || h > tb.height)).toBe(true);
   for (const [w, h] of sizes) {
     expect(w).toBeGreaterThanOrEqual(tb.width - 1);
     expect(h).toBeGreaterThanOrEqual(tb.height - 1);
@@ -8956,9 +9028,17 @@ test('downloads: a group whose subscriptions share their newest file - its cover
     await expect(group.locator('li[data-sub]')).toHaveCount(3);
     expect(errors.filter((e) => /each_key_duplicate/.test(e))).toEqual([]);
   } finally {
-    await page.evaluate(async (ids) => {
+    await page.evaluate(async ({ ids, name }) => {
       for (const id of ids) await fetch('/api/subscriptions/' + id + '/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    }, subs.map((x) => x.id));
+      // Empty groups persist after the last subscription is removed.
+      const { groups } = await (await fetch('/api/downloads')).json();
+      for (const g of groups ?? []) {
+        if (g.name === name && g.site === 'test-down') {
+          const res = await fetch('/api/sub-groups/' + g.id + '/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          if (!res.ok) throw new Error('Could not remove the test group');
+        }
+      }
+    }, { ids: subs.map((x) => x.id), name });
   }
 });
 
@@ -11174,6 +11254,8 @@ test('first steps: Check for updates on the step line (Up to date when none); a 
     await page.getByRole('button', { name: 'Check for updates' }).click();
     await expect(page.getByText('Up to date')).toBeVisible();
     if (process.env.SHOTS) await page.waitForTimeout(600), await page.screenshot({ path: `${process.env.SHOTS}/fs-uptodate-${info.project.name}.png` });
+    // The server restores the current step after reload. Wait for the debounced save.
+    await expect.poll(async () => (await (await page.request.get('/api/settings')).json()).welcome).toBe('storage');
     latest = 'v9.9.9';
     await page.reload();
     await expect(page.getByText('Vitrine v9.9.9 is out')).toBeVisible();
@@ -11735,11 +11817,22 @@ test('grid: back from the viewer, the box under the picture fades back in with i
   await expect(page.locator('.viewer')).toHaveCount(1);
   // While it's open: its place is a hole in the page's color (no grey box where the picture was).
   await expect(page.locator('.hole')).toHaveCount(1);
+  // Keep the pointer off the returning tile so its hover preview can't take over.
+  await page.mouse.move(2, 2);
+  // Capture the actual animation in the page. Polling for a transient class can
+  // miss the entire 300 ms fade between two Playwright checks.
+  const fade = await page.evaluateHandle(() => {
+    const state = { started: false };
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName.includes('hole-out') && event.target instanceof Element && event.target.matches('.hole.leaving')) {
+        state.started = true;
+      }
+    });
+    return state;
+  });
   await page.keyboard.press('Escape');
-  // Landed: the hole fades (the grey box under a see-through picture comes back gradually) ...
-  await expect(page.locator('.hole.leaving')).toHaveCount(1);
-  const mid = await page.locator('.hole.leaving').evaluate((h) => h.getAnimations().map((a) => a.animationName ?? (a as CSSAnimation).animationName));
-  expect(mid.join()).toContain('hole-out');
+  await expect.poll(() => fade.evaluate((state) => state.started)).toBe(true);
+  await fade.dispose();
   // ... then it's gone.
   await expect(page.locator('.hole')).toHaveCount(0);
 });

@@ -1,5 +1,10 @@
 # Testing
 
+**Motion recordings (2026-12-21)**. Dismiss the search editor before recording the notification
+panel and verify that it opens and closes. Record the selected Rankings period last so each
+recording changes the selection. Run the release regression suite with `npm run e2e -- --retries=0`
+from `web` to expose first-attempt failures.
+
 Go tests and the Playwright end-to-end tests (projects, the per-worker test servers and library, how to run them).
 
 ## End-to-end tests (as built, 2026-10-19)

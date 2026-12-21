@@ -5,7 +5,7 @@
 // MOTION_ONLY=<start of a name> records just those (d- desktop, p- phone; the others are still done, unrecorded).
 import { type Page, type CDPSession, devices } from '@playwright/test';
 import fs from 'node:fs';
-import { test, login } from './fixtures';
+import { test, login, expect } from './fixtures';
 
 const dir = process.env.MOTION ?? '';
 const only = process.env.MOTION_ONLY ?? '';
@@ -91,8 +91,15 @@ test('motion', async ({ page, browser, baseURL }, info) => {
     await page.keyboard.press('Enter');
   });
   await record(page, 'd-chip-remove', () => page.getByRole('combobox').first().press('Backspace'));
-  await record(page, 'd-bell', () => page.locator('header.topbar .bell').click());
+  // Close the chip editor first. Its outside-press handler consumes the first click.
+  await page.getByRole('combobox').first().press('Escape');
+  await settle();
+  const bell = page.locator('header.topbar .bell');
+  await expect(bell).toHaveAttribute('aria-expanded', 'false');
+  await record(page, 'd-bell', () => bell.click());
+  await expect(bell).toHaveAttribute('aria-expanded', 'true');
   await record(page, 'd-bell-close', () => page.keyboard.press('Escape'));
+  await expect(page.locator('.bell-wrap .panel')).toHaveCount(0);
   await record(page, 'd-new-download', async () => {
     await page.locator('header.topbar button.dl').click();
     await page.getByRole('button', { name: /^New/ }).first().click();
@@ -271,9 +278,16 @@ test('motion', async ({ page, browser, baseURL }, info) => {
   await post('/api/settings', { cameButton: true });
   await page.goto('/rankings');
   await settle();
-  for (const r of await page.getByRole('radio').all()) {
+  // Visit the initially selected period last so every recording changes the selection.
+  const periods = await page.getByRole('radio').all();
+  expect(periods).toHaveLength(4);
+  const initial = await Promise.all(periods.map((r) => r.isChecked()));
+  const first = initial.indexOf(true);
+  expect(first).toBeGreaterThanOrEqual(0);
+  for (const r of [...periods.slice(first + 1), ...periods.slice(0, first + 1)]) {
     const label = ((await r.textContent()) ?? '').trim().replace(/\W+/g, '-').toLowerCase();
     if (label) await record(page, `d-rankings-${label}`, () => r.click());
+    await expect(r).toBeChecked();
   }
   await post('/api/settings', { cameButton: false });
   // Tags' list: filtering it

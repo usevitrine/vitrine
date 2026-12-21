@@ -14,7 +14,7 @@
   import { slide } from 'svelte/transition';
   import { live } from '../lib/live.svelte';
   import { formatSize } from '../lib/results.svelte';
-  import { galleryNow as galleryOf, measurable as measurableOf, progress as progressOf, goalOf, oneGallery } from '../lib/downloadProgress';
+  import { bySite, galleryNow as galleryOf, measurable as measurableOf, progress as progressOf, goalOf, oneGallery } from '../lib/downloadProgress';
   import { reveal, moved, glide, nudge, pop, reduced } from '../lib/motion';
   import { read, readJSON, write, writeJSON } from '../lib/storage';
   import { ownFavorites, favoritesSearch } from '../lib/siteSearch';
@@ -53,7 +53,9 @@
       refresh();
     });
   }
-  let searches = $state<DownloadSearch[]>([]);
+  // Replaced as a snapshot, including local removals and reorders. Avoid
+  // creating reactive proxies for thousands of folded queue entries.
+  let searches = $state.raw<DownloadSearch[]>([]);
   let subs = $state<Subscription[]>([]);
   let refreshStatus = $state<RefreshStatus[]>([]);
   let repeat = $state('0'); // seconds between checks; '0' = download once
@@ -627,13 +629,11 @@
   // finished ones (done, failed) newest first.
   const active = (s: DownloadSearch) => s.state === 'running' || s.state === 'queued' || s.state === 'paused';
   let queues = $derived.by(() => {
-    const m = new Map<string, DownloadSearch[]>();
-    for (const s of searches.filter(active)) m.set(s.site, [...(m.get(s.site) ?? []), s]);
     // Subscription checks go first (Settings > Sites > Queue order): shown in the order they run. (A first check is
     // a bulk download: it waits its turn.)
     const check = (x: DownloadSearch) => Number(!!x.subscription_id && !x.first_check);
     const order = (list: DownloadSearch[]) => (settings.checksFirst ? [...list].sort((a, b) => check(b) - check(a)) : list);
-    return [...m.entries()].map(([site, list]) => ({ site, list: order(list) }));
+    return bySite(searches.filter(active)).map(({ site, list }) => ({ site, list: order(list) }));
   });
   let finished = $derived(
     searches.filter((s) => !active(s)).sort((a, b) => (b.finished_at ?? b.created_at) - (a.finished_at ?? a.created_at)),
@@ -822,12 +822,6 @@
       })
       .filter((q) => q.entries.length);
   });
-  /** A list grouped by site, the sites in the order their first item comes. */
-  function bySite<X extends { site: string }>(list: X[]): { site: string; list: X[] }[] {
-    const m = new Map<string, X[]>();
-    for (const x of list) m.set(x.site, [...(m.get(x.site) ?? []), x]);
-    return [...m.entries()].map(([site, list]) => ({ site, list }));
-  }
 
   /** "5 min ago", "3 h ago", "2 days ago". */
   function ago(ms: number): string {

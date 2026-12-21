@@ -7,7 +7,7 @@ const rank = { running: 0, queued: 1, paused: 2 } as Record<string, number>;
 
 class ActiveDownloads {
   /** Running first, then waiting, then paused (each in queue order). */
-  list = $state<DownloadSearch[]>([]);
+  list = $state.raw<DownloadSearch[]>([]);
   /** Sites paused by themselves: their running downloads wait. */
   sitesPaused = $state<Record<string, SitePause>>({});
   /** Running or waiting (not paused): the counter. */

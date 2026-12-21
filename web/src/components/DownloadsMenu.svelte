@@ -10,12 +10,13 @@
   // the posts gone through out of its goal; one opens the Downloads page. It grows out of its button like the bell's
   // (lib/popover).
   import { flip } from 'svelte/animate';
+  import { reduced } from '../lib/motion';
   import { backClose } from '../lib/backClose';
   import { grow, rowIn, rowOut, dismiss } from '../lib/popover';
   import { activeDownloads as active } from '../lib/activeDownloads.svelte';
   import { live } from '../lib/live.svelte';
   import { formatSize } from '../lib/results.svelte';
-  import { measurable, progress, goalOf, galleryNow, oneGallery } from '../lib/downloadProgress';
+  import { bySite, measurable, progress, goalOf, galleryNow, oneGallery } from '../lib/downloadProgress';
   import { openNewDownload } from '../lib/newDownload.svelte';
   import { sites as siteInfo, siteLabel } from '../lib/sites.svelte';
   import { router } from '../lib/router.svelte';
@@ -89,11 +90,7 @@
   const speedOf = (s: DownloadSearch) => (live.speed[s.id] > 0 ? t('downloads.speed', { size: formatSize(live.speed[s.id]) }) : '');
 
   // A site's downloads together (in the list's order: running, waiting, paused), the sites as they come first.
-  const groups = $derived.by(() => {
-    const by = new Map<string, DownloadSearch[]>();
-    for (const s of active.list) by.set(s.site, [...(by.get(s.site) ?? []), s]);
-    return [...by.entries()].map(([site, list]) => ({ site, list }));
-  });
+  const groups = $derived(bySite(active.list));
   let unfolded = $state<Record<string, boolean>>({});
   // Opened again: its stacks folded (a stack left open stayed open the next time).
   $effect.pre(() => {
@@ -135,7 +132,7 @@
       {#if active.list.length}
         <ul {@attach scrollsWhenFull} {@attach overlayScroll}>
           {#each groups.slice(0, SHOWN) as g, i (g.site)}
-            <li animate:flip={{ duration: 220 }} in:rowIn={{ i }} out:rowOut>
+            <li animate:flip={{ duration: reduced() ? 0 : 220 }} in:rowIn={{ i }} out:rowOut>
               {#if g.list.length === 1}
                 <div class="solo">{@render row(g.list[0])}</div>
               {:else}

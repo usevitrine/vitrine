@@ -4,7 +4,7 @@
   // streak, the most counted files, creators, characters, series and tags. A file opens its
   // ranking in the library (sorted by count); a creator or tag, its search.
   import { api, type Rankings, type FileInfo } from '../lib/api';
-  import { reveal, moved } from '../lib/motion';
+  import { reveal, moved, swap } from '../lib/motion';
   import { read, write } from '../lib/storage';
   import { router } from '../lib/router.svelte';
   import { overlayScroll } from '../lib/overlayScroll';
@@ -95,9 +95,10 @@
     </div>
 
     {#if !data}
-      <p class="hint" transition:reveal>{t('rankings.counting')}</p>
+      <!-- Drop the loading row before the result enters so it never pushes the card down. -->
+      <p class="hint" in:swap>{t('rankings.counting')}</p>
     {:else if data.first === 0}
-      <section class="card empty" transition:reveal>
+      <section class="card empty" transition:swap>
         <Icon name="drop" size={28} />
         <p><strong>{t('rankings.none')}</strong></p>
         <p class="hint">{t('rankings.noneHint')}</p>

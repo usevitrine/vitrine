@@ -53,7 +53,9 @@
   const many = $derived(items.length > 1);
   const isOpen = $derived(open || !many);
   // The card in front: the first (a list read top-down), or the last when building upwards.
-  const order = $derived(up ? [...items].reverse() : items);
+  // Keep small stacks mounted for the folding animation. Large download queues
+  // only need the front and two peeking cards until the user expands them.
+  const mounted = $derived(!up && !isOpen && items.length > 32 ? items.slice(0, 3) : items);
 
   let heights = $state<Record<string, number>>({});
   function measure(k: string) {
@@ -65,7 +67,7 @@
     };
   }
   const h = (item: T | undefined) => (item === undefined ? 0 : (heights[String(key(item))] ?? 0));
-  const front = $derived(order[0]);
+  const front = $derived(up ? items.at(-1) : items[0]);
 
   // Where each card goes: unfolded, one under another (building upwards: from the bottom up); folded, behind the
   // front card - the next two peeking out by `peek` each, the rest hidden right behind them.
@@ -84,7 +86,7 @@
     }
     const fh = h(front);
     const behind = Math.min(2, items.length - 1);
-    items.forEach((_, i) => {
+    mounted.forEach((_, i) => {
       const depth = up ? items.length - 1 - i : i; // (0 = in front)
       const d = Math.min(depth, 2);
       const fan = teasing ? d * TEASE : 0;
@@ -136,7 +138,7 @@
     if (!hover || e.pointerType !== 'mouse') return;
     leaveTimer = window.setTimeout(() => (open = false), 250);
   }}>
-  {#each items as item, i (key(item))}
+  {#each mounted as item, i (key(item))}
     {@const p = places[i] ?? { y: 0, scale: 1, height: 0, hidden: false, depth: 0 }}
     {@const isFront = !isOpen && p.depth === 0}
     {@const behindFront = !isOpen && p.depth > 0}

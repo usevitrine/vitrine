@@ -1,5 +1,10 @@
 # The Downloads page
 
+**Large queues (2026-12-21)**. Downloads and its menu group snapshots in a single pass, preserving
+site and row order. Download snapshots are replaced as a whole. Downward stacks with more than
+32 entries mount only the front card and two visible edges while folded. The count and order use
+the full list. Expanding still mounts every card for scrolling, focus and drag reordering.
+
 New download form, the queue and its stacks per site, subscriptions and groups, finished downloads, failed files and retries.
 
 **Live updates (2026-12-20)**. Updates during a refresh share one follow-up read. The page ignores

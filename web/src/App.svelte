@@ -306,9 +306,13 @@
           onclick={() => (drawer = !drawer)}><Icon name="menu" size={22} /></button>
       {/if}
       <button class="home" aria-label={settings.mediaOff ? t('comics.title') : t('menu.library')} onclick={() => goTo(settings.mediaOff ? 'comics' : 'library')}><Logo /></button>
-      {#if router.screen !== 'library' || !topbar.library}<span class="spacer"></span>{/if}
-      {#if router.screen === 'library' && topbar.library}{@render topbar.library()}{/if}
-      {#if router.screen === 'comics' && topbar.comics}{@render topbar.comics()}{/if}
+      {#if router.screen === 'library' && topbar.library}
+        {@render topbar.library()}
+      {:else if router.screen === 'comics' && topbar.comics}
+        {@render topbar.comics()}
+      {:else}
+        <span class="spacer"></span>
+      {/if}
       {#if router.screen === 'browse' && topbar.browse}{@render topbar.browse()}{/if}
       <!-- (on every page; it was the library's only) -->
       {#if !DEMO}

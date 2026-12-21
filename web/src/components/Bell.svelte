@@ -141,7 +141,7 @@
       {#if notices.list.length}
         <ul {@attach scrollsWhenFull} {@attach overlayScroll}>
           {#each groups as g, i (g.key)}
-            <li animate:flip={{ duration: 220 }} in:rowIn={{ i }} out:rowOut>
+            <li animate:flip={{ duration: reduced() ? 0 : 220 }} in:rowIn={{ i }} out:rowOut>
               {#if g.items.length === 1}
                 <div class="solo">{@render row(g.items[0])}</div>
               {:else}
