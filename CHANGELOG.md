@@ -16,6 +16,7 @@ shows this too (Settings > Help & about).
 
 ### Fixed
 
+- On touchscreens, opening Details for a partially read comic keeps the panel open while the saved page loads.
 - Confirmation dialogs open and close smoothly. Selecting files fades cached thumbnails, and the new download dialog grows more gently when sites load slowly.
 
 - Confirmation messages with an Undo button now let you tap tags underneath the message text.

@@ -160,7 +160,9 @@
       return;
     }
     openedHere = true;
-    router.go('comics', String(id));
+    // Take over the touch menu's entry. Its cleanup mustn't step back over the reader.
+    if (history.state?.layer) router.replace('comics', String(id), null);
+    else router.go('comics', String(id));
   }
   // ---- opening and closing the reader, animated between the tile and the page (lib/hero), like the
   // library's viewer: the cover grows from its tile to where the reader shows it; closing, the page shown
@@ -170,31 +172,34 @@
   let readerReady: (() => void) | null = null; // (the reader says its page is there)
   // The opened comic's pages, fetched as its opening animation starts (it flies to the page's shape; the reader takes them).
   let preload = $state.raw<{ id: number; p: ReturnType<typeof api.comic> } | null>(null);
-  let opening = false; // (its page being looked up: a second tap does nothing)
   async function openAnimated(i: number, c: Comic) {
-    if (opening || openID !== null) return;
+    if (openID !== null) return;
     // (a comic being read opens where it stopped - the cover flies, then fades into that page; else at the cover)
     const fromStart = !isReading(c);
     if (!c.thumb || !c.cover_w || !c.cover_h || reduced() || !grid?.tileRect(i, true)) return read(c.id, fromStart);
     preload = { id: c.id, p: api.comic(c.id) }; // (the reader takes it: one fetch)
+    // Navigate before awaiting the saved page. The menu closes in this same turn.
+    // Keep the tile visible until its flight starts and the reader hidden until it lands.
+    heroing = true;
+    const ready = new Promise<void>((done) => (readerReady = done));
+    read(c.id, fromStart);
     // The page it opens at (being read: where it stopped - its size and thumbnail from that fetch; not waited for
     // long - the tile stays as it is meanwhile: else the cover's shape, and it fades into the page at the end).
     let page = { w: c.cover_w, h: c.cover_h, thumb: c.thumb };
     if (!fromStart) {
-      opening = true;
       const got = await Promise.race([preload.p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 150))]);
+      if (openID !== c.id || closing) return; // Back while the page was loading
       const f = got?.pages[Math.min(c.read_page, got.pages.length - 1)];
       if (f?.width && f.height && f.thumb) page = { w: f.width, h: f.height, thumb: f.thumb };
-      opening = false;
     }
     // From the tile as it is now (zoomed by a hover: the card) - the tile itself is what flies: it's hidden meanwhile.
     const from = grid?.tileRect(i);
     const round = grid?.tileRadius(i) ?? 0;
-    if (!from) return read(c.id, fromStart);
-    heroing = true;
+    if (!from) {
+      heroing = false;
+      return;
+    }
     heroId = c.id;
-    const ready = new Promise<void>((done) => (readerReady = done));
-    read(c.id, fromStart);
     // Where the reader puts the page: fitted to the screen, or (scrolling down) across the top at most 900 px wide.
     const mode = readJSON<string>('vitrine.readerMode', 'single');
     const W = innerWidth;
@@ -271,6 +276,12 @@
     const id = popped ?? openID;
     details = null; // (its details go with it, as the viewer's do)
     closing = true;
+    if (heroing && heroId === undefined) {
+      // Back before the cover took off. There is no flight to finish the cleanup.
+      heroing = false;
+      preload = null;
+      readerReady = null;
+    }
     const shot = id !== null && !reduced() ? shownPage() : null;
     // (mid swipe-down the reader's background has faded already: the animation goes on from there - no flash)
     const reader = document.querySelector<HTMLElement>('.reader');
@@ -572,7 +583,7 @@
         </div>
       {/if}
     {:else}
-      <Grid bind:this={grid} {stale} noHover={heroing} hideId={heroId ?? openID ?? undefined} {pad} inset={topbar.h + headH} onopen={open} oncrop={(i) => (cropping = results.fileAt(i)?.comic ?? null)} />
+      <Grid bind:this={grid} {stale} noHover={heroing} hideId={heroing ? heroId : openID ?? undefined} {pad} inset={topbar.h + headH} onopen={open} oncrop={(i) => (cropping = results.fileAt(i)?.comic ?? null)} />
     {/if}
   </div>
   {#if selection.active}<SelectionBar />{/if}

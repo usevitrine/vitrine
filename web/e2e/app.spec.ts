@@ -8368,9 +8368,12 @@ test('first steps: what you\'ll use (and safe for work), storage, sites (adult o
     await shot('4b-rules');
     await next.click();
     await expect(page.getByRole('heading', { name: 'Start your library', level: 1 })).toBeVisible();
+    // The heading is visible while the step is still sliding into place.
+    const startDownload = page.getByRole('button', { name: 'Start a download' });
+    await expect.poll(() => startDownload.evaluate((b) => b.closest('.step')!.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
     await shot('5-library');
     // The first download: the New download dialog itself (its site, search and every option); closed, the step stays.
-    await page.getByRole('button', { name: 'Start a download' }).click();
+    await startDownload.click();
     const dlg = newDl(page);
     await expect(dlg.getByRole('button', { name: 'test-down.invalid' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -8379,7 +8382,7 @@ test('first steps: what you\'ll use (and safe for work), storage, sites (adult o
     // Done in it: the steps go on (once, the newest 25 - answered here: nothing is downloaded).
     let added: { query: string; max_posts: number } | null = null;
     await page.route('**/api/downloads', (r) => (r.request().method() === 'POST' ? ((added = r.request().postDataJSON()), r.fulfill({ json: { id: 1 } })) : r.continue()));
-    await page.getByRole('button', { name: 'Start a download' }).click();
+    await startDownload.click();
     await dlg.getByRole('button', { name: 'test-down.invalid' }).click();
     const search = dlg.getByRole('combobox', { name: 'Search on the site' });
     await search.fill('landscape');
@@ -9841,6 +9844,43 @@ test('comics: Browse - a gallery site\'s galleries as covers (marked when in the
   await expect.poll(() => siteOf.at(-1)).toBe('other-site');
 });
 
+test('comics: resuming from the tile menu keeps Details above the reader while the saved page loads', async ({ page }) => {
+  test.skip(!isPhone(page), 'touch menus add a history entry');
+  await page.goto('/');
+  const id = await page.evaluate(async () => {
+    const { comics } = await (await fetch('/api/comics?q=')).json();
+    const { id } = comics.find((c: { title: string }) => c.title === 'Blue Sky Comic');
+    await fetch(`/api/comics/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ read_page: 1 }) });
+    return id;
+  });
+  await page.goto('/comics');
+  const tile = page.getByRole('button', { name: 'Blue Sky Comic', exact: true });
+  await expect(tile.getByRole('img', { name: 'Reading' })).toBeVisible();
+  await tile.click({ button: 'right' });
+  // A slow lookup used to let the menu start a Back that could land over the reader.
+  await page.route(`**/api/comics/${id}`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await route.continue();
+  }, { times: 1 });
+  const pops = await page.evaluateHandle(() => {
+    const paths: string[] = [];
+    addEventListener('popstate', () => paths.push(location.pathname));
+    return paths;
+  });
+  await page.getByRole('menuitem', { name: 'Details' }).click();
+  const panel = page.getByRole('complementary', { name: 'Details' });
+  await expect(panel.getByRole('button', { name: 'Continue at page 2' })).toBeVisible();
+  await expect(page.getByText('2 of 12', { exact: true })).toBeVisible();
+  expect(await pops.jsonValue()).toEqual([]);
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/comics/${id}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/comics$/);
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+});
+
 test('comics: their own page, never in the library; the reader turns pages, remembers the place, two pages and right to left', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText(/^26 files/)).toBeVisible(); // (the comics' 15 pages aren't in the library)
@@ -10231,12 +10271,14 @@ test('comics: a title of your own (the site title kept) and a cropped cover', as
 });
 
 
-// (a sections test - passed or failed halfway - leaves Media and Comics on: switched off, the next tests on that
-// server opened on Comics)
+// A timeout can interrupt the test's finally block. Restore the shared server in
+// teardown, even if the setup page itself stopped responding.
 test.afterEach(async ({ page }, info) => {
-  if (!info.title.startsWith('sections:') && !info.title.startsWith('first steps')) return;
+  const setup = info.title.startsWith('first steps');
+  if (!info.title.startsWith('sections:') && !setup) return;
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-  await page.evaluate(() => fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mediaOff: false, comicsOff: false }) })).catch(() => {});
+  const data = { mediaOff: false, comicsOff: false, welcome: setup ? 'finished' : undefined };
+  expect((await page.request.post('/api/settings', { data })).ok()).toBe(true);
 });
 
 // (a collections test that failed halfway leaves none behind: the next tests on that server expect the comics on their own)

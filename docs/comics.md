@@ -1,5 +1,9 @@
 # Comics
 
+**Opening from a touch menu (2026-12-21)**. Read and Details reuse the tile menu's history entry
+before waiting for the saved page. This keeps the menu's Back action from closing the reader.
+Back closes Details first, then returns from the reader to the grid without an extra menu step.
+
 The comics library (galleries, comic tags, read state, custom titles, cover crops, collections) and the Comics page and reader.
 
 ## Comics as built (2026-10-20; stage 1 of 3)

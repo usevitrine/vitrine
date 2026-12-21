@@ -107,8 +107,8 @@ class Router {
   }
 
   /** Goes to a screen in place of the current one (no new history step: Back skips it). */
-  replace(screen: Screen, sub = '') {
-    history.replaceState(history.state, '', pathOf(screen, sub));
+  replace(screen: Screen, sub = '', state = history.state) {
+    history.replaceState(state, '', pathOf(screen, sub));
     this.screen = screen;
     this.sub = sub;
   }
