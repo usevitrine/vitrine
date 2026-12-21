@@ -16,6 +16,8 @@ shows this too (Settings > Help & about).
 
 ### Fixed
 
+- Confirmation dialogs open and close smoothly. Selecting files fades cached thumbnails, and the new download dialog grows more gently when sites load slowly.
+
 - Confirmation messages with an Undo button now let you tap tags underneath the message text.
 - Settings and Tags switch sections more smoothly, and the menu shadow no longer disappears abruptly as the drawer closes.
 - File and comic counts stay in place when the first search finishes. The empty Rankings card stays put as it appears.

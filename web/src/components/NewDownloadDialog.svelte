@@ -353,7 +353,7 @@
         <button type="button" class="icon" aria-label={t('sites.close')} title={t('sites.close')} onclick={onclose}><Icon name="close" /></button>
       </div>
 
-      <div class="mpages" class:animating={pages.animating} {@attach pages.box} style:height={pages.height !== null ? `${pages.height}px` : undefined}>
+      <div class="mpages" class:initial={pages.nav === 0} class:animating={pages.animating} {@attach pages.box} style:height={pages.height !== null ? `${pages.height}px` : undefined}>
         {#key pages.nav}
           <div class="mpage" {@attach pages.page} in:pages.pageIn out:pages.pageOut>
             {#if page === 'what'}
@@ -641,6 +641,10 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--overlay1);
+  }
+  /* A late site list moves the whole centered dialog. Ease into that move. */
+  .mpages.initial.animating {
+    transition-timing-function: ease-in-out;
   }
   .mpage {
     gap: 10px;

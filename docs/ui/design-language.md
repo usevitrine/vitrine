@@ -1,5 +1,10 @@
 # Design language
 
+**Dialogs and selection (2026-12-21)**. Confirmation cards and sheets animate when the first question
+opens and the last closes, as well as between questions. Selection dims the thumbnail container so
+cached images can still skip their load fade. When sites arrive late, the download dialog eases into
+its height change to keep the title from moving abruptly.
+
 **Readability and motion (2026-12-21)**. Input hints use the existing subtext color at full opacity.
 The notification and download menus respect reduced motion when rows reorder, as does the Browse
 loading indicator. Rankings removes its loading row before fading in the empty card, so both

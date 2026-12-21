@@ -23,9 +23,10 @@ export interface ConfirmOptions {
   check?: string;
 }
 
-type Asked = ConfirmOptions & { resolve: (ok: boolean) => void; answered?: boolean };
+type Asked = ConfirmOptions & { id: number; resolve: (ok: boolean) => void; answered?: boolean };
 
 class Confirm {
+  private nextId = 0;
   current = $state<Asked | null>(null);
   checked = $state(false); // (the check box)
   /** This question follows one just answered (removing a site asks up to three in a row): the dialog swaps - the
@@ -38,7 +39,7 @@ class Confirm {
     if (prev && !prev.answered) prev.resolve(false); // one at a time
     this.follows = !!prev?.answered;
     this.checked = false;
-    return new Promise((resolve) => (this.current = { ...o, resolve }));
+    return new Promise((resolve) => (this.current = { ...o, id: ++this.nextId, resolve }));
   }
 
   answer(ok: boolean) {

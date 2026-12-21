@@ -59,7 +59,11 @@
 
 {#if c}
   <div class="backdrop" role="presentation" in:shade out:shade={{ out: true }} onpointerdown={() => confirmer.answer(false)}></div>
-  {#key c}
+{/if}
+<!-- Each question owns its transition and labels. Reopening during an exit must
+     never bring back the previous question along with the backdrop. -->
+{#each c ? [c] : [] as question (question.id)}
+  {@const c = question}
   <div
     class="dialog" {@attach overlayScroll}
     class:sheet
@@ -74,8 +78,8 @@
     }}
     role="alertdialog"
     aria-modal="true"
-    aria-labelledby="confirm-title"
-    aria-describedby={c.body ? 'confirm-body' : undefined}
+    aria-labelledby="confirm-title-{c.id}"
+    aria-describedby={c.body ? `confirm-body-${c.id}` : undefined}
     in:sheetIn={{ on: sheet, desk: 'pop', delay: confirmer.follows ? (sheet ? 220 : 200) : 0 }}
     out:sheetOut={{ on: sheet, desk: 'pop' }}>
     {#if sheet}<GrabBar bleed={20} after={10} />{/if}
@@ -89,13 +93,13 @@
     {:else}
       <span class="badge" aria-hidden="true"><Icon name={c.icon ?? 'trash'} size={22} /></span>
     {/if}
-    <h2 id="confirm-title">{c.title}</h2>
+    <h2 id="confirm-title-{c.id}">{c.title}</h2>
     {#if c.details?.length}
       <ul class="details">
         {#each c.details as d (d)}<li>{d}</li>{/each}
       </ul>
     {/if}
-    {#if c.body}<p id="confirm-body">{c.body}</p>{/if}
+    {#if c.body}<p id="confirm-body-{c.id}">{c.body}</p>{/if}
     {#if c.typed}
       <label class="typed-label">
         <span>{t('confirm.typeToConfirm', { word: c.typed })}</span>
@@ -120,8 +124,7 @@
       <button class="go" disabled={!ready} onclick={() => confirmer.answer(true)}>{c.action}</button>
     </div>
   </div>
-  {/key}
-{/if}
+{/each}
 
 <style>
   .backdrop {

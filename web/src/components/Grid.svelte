@@ -2427,7 +2427,9 @@
     position: absolute;
     inset: 0;
     display: block;
-    transition: inset 0.15s;
+    transition:
+      inset 0.15s,
+      opacity 0.15s ease-out;
   }
   /* Growing, open or shrinking back (or a comic - big, with a dark foot): a layer of its own, so the rounded clip is
      one mask over all of it (else the browser clips each piece and the edges show). */
@@ -2487,7 +2489,8 @@
       opacity: 1;
     }
   }
-  .selecting .tile:not(.selected) img {
+  /* Dim independently of the thumbnail's load fade, which cached images skip. */
+  .selecting .tile:not(.selected) .fit {
     opacity: 0.75;
   }
   /* (Browse: in the library or downloading already - nothing to pick) */
