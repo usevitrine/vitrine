@@ -10637,8 +10637,15 @@ test('phone sheets drag down to close from anywhere on them - a menu item where 
   const ib2 = (await item.boundingBox())!;
   await page.mouse.move(ib2.x + ib2.width / 2, ib2.y + ib2.height / 2);
   await page.mouse.down();
-  await page.mouse.move(ib2.x + ib2.width / 2, ib2.y + ib2.height / 2 + 30, { steps: 4 });
+  // Cross the drag threshold first, then pull the sheet 30 px. Hold still
+  // past the 100 ms flick window: a fast release past 20 px should dismiss.
+  await page.mouse.move(ib2.x + ib2.width / 2, ib2.y + ib2.height / 2 + 12);
+  await page.mouse.move(ib2.x + ib2.width / 2, ib2.y + ib2.height / 2 + 42, { steps: 4 });
+  const displacement = () => item.evaluate((el, y) => Math.abs(el.getBoundingClientRect().top - y), ib2.y);
+  await expect.poll(displacement).toBeGreaterThan(20);
+  await page.waitForTimeout(150);
   await page.mouse.up();
+  await expect.poll(displacement).toBeLessThan(2);
   await expect(page.getByRole('menu')).toBeVisible();
   await item.click();
   await expect(site).toContainText('test-down.invalid');
