@@ -249,6 +249,9 @@ The web client's setup (Svelte, build, embedding), the shell (top bar, menu, nav
   login as always. `/api/session` says `anonymous` (nothing more), so a device that has the app saved (service worker)
   goes to `/signin` instead of the app's own login screen - also after Log out or when a session ends. The service
   worker leaves `/signin` alone and never keeps a `no-store` page as the app. Tests: `TestAnonymousSignIn` (Go).
+  **Installation (2026-12-21)**. The app links its same-origin manifest with `crossorigin="use-credentials"`
+  so Chrome sends the signed-in session. The worker checks the server for the manifest and icons and uses saved
+  copies only offline. Logging out clears the saved shell along with library data.
 - **"Media", not "Library" (2026-10-23)** (comics are technically part of the library too, so the section was renamed):
   the menu's first section (Media: Everything, Favorites, Trash), its Settings section and notice group, the first
   steps' "Open Media", the Comics empty page. "The library" in other texts still means all of it (files and comics);

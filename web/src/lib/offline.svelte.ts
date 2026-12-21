@@ -39,13 +39,13 @@ export async function savedStats(): Promise<{ thumbs: number; many: boolean; byt
   }
 }
 
-/** Removes the saved thumbnails (and with all: the saved API answers too). */
+/** Removes saved thumbnails and, on logout, the API answers and app shell. */
 export async function clearSaved(all = false) {
   if (typeof caches === 'undefined') return;
-  navigator.serviceWorker?.controller?.postMessage({ type: 'clear-thumbs' }); // (it forgets which it has saved)
+  navigator.serviceWorker?.controller?.postMessage({ type: all ? 'logout' : 'clear-thumbs' });
   try {
     for (const k of await caches.keys()) {
-      if (k.startsWith(THUMBS_PREFIX)) await caches.delete(k);
+      if (k.startsWith(THUMBS_PREFIX) || (all && k.startsWith('vitrine-shell-'))) await caches.delete(k);
     }
     if (all) await caches.delete(API);
   } catch {

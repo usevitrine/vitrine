@@ -1025,7 +1025,7 @@ func TestAnonymousSignIn(t *testing.T) {
 			t.Fatalf("%s: %d\n%s", p, code, body)
 		}
 	}
-	for _, p := range []string{"/manifest.webmanifest", "/sw.js", "/favicon.ico", "/assets/index.js", "/startup.png?w=390&h=844&r=3"} {
+	for _, p := range []string{"/manifest.webmanifest", "/icon-192.png?v=4", "/icon-512.png?v=4", "/sw.js", "/favicon.ico", "/assets/index.js", "/startup.png?w=390&h=844&r=3"} {
 		if code, _, _ := fetch(stranger, p); code != 404 {
 			t.Fatalf("%s: %d, want 404", p, code)
 		}

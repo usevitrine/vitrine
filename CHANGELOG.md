@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Fixed
+
+- With the anonymous sign-in page enabled, Chrome can offer to install Vitrine after you sign in. Logging out clears the saved app page, icons and install information.
+
 ## 1.7.5 - 2026-12-21
 
 ### Improved

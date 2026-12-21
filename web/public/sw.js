@@ -50,7 +50,9 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(page(req, e));
   } else if (url.pathname.startsWith('/assets/') || SHELL_FILES.test(url.pathname)) {
-    e.respondWith(cacheFirst(req, e, SHELL, MAX_SHELL));
+    // Only hashed assets are immutable. For the manifest and icons, let the
+    // server check the session and use a saved copy only when offline.
+    e.respondWith(shellFile(req, e, url.pathname.startsWith('/assets/')));
   } else if (url.pathname.startsWith('/thumbs/') || url.pathname.startsWith('/sprites/')) {
     e.respondWith(thumb(req, e));
   } else if (API_READS.test(url.pathname + url.search)) {
@@ -105,18 +107,20 @@ async function keepPage(resp, gotSaved) {
   }
 }
 
-// cacheFirst: the saved copy - unless the saved copies' store doesn't answer within a moment, then the server's (the
+// shellFile: the saved asset unless the store doesn't answer within a moment, then the server's (the
 // built files never change under their name, so either will do). (2026-10-31: on an iPhone a worker that had just
 // started took 1.4 s to open its store, and the app's scripts waited for it - every start from a notification.)
 const SAVED_WAIT = 250;
 
-async function cacheFirst(req, e, name, max) {
+async function shellFile(req, e, immutable) {
   const lookup = caches
-    .open(name)
+    .open(SHELL)
     .then(async (cache) => [cache, await cache.match(req)])
     .catch(() => [null, undefined]);
-  const quick = await Promise.race([lookup, new Promise((r) => setTimeout(() => r(null), SAVED_WAIT))]);
-  if (quick?.[1]) return quick[1];
+  if (immutable) {
+    const quick = await Promise.race([lookup, new Promise((r) => setTimeout(() => r(null), SAVED_WAIT))]);
+    if (quick?.[1]) return quick[1];
+  }
   let resp;
   try {
     resp = await fetch(req);
@@ -129,9 +133,9 @@ async function cacheFirst(req, e, name, max) {
     const copy = resp.clone();
     e.waitUntil(
       lookup.then(([cache, hit]) => {
-        if (!cache || hit) return;
+        if (!cache || (immutable && hit)) return;
         return cache.put(req, copy).then(() => {
-          if (++puts % 200 === 0) return trim(name, max);
+          if (++puts % 200 === 0) return trim(SHELL, MAX_SHELL);
         });
       }),
     );
@@ -250,7 +254,7 @@ function apiKey(req) {
 async function networkFirst(req, e) {
   const key = apiKey(req);
   try {
-    const resp = await fetch(req); // (the store isn't waited for first: see cacheFirst)
+    const resp = await fetch(req); // (the store isn't waited for first: see shellFile)
     if (resp.ok) {
       const copy = resp.clone();
       e.waitUntil(

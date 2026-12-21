@@ -3772,6 +3772,36 @@ test('a notification that started the app on an iPhone: the app goes to its page
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('anonymous sign-in: Chrome can install after login and the saved manifest stays private', async ({ page, context, request }) => {
+  test.skip(test.info().project.name !== 'desktop-chromium', 'Chrome manifest loader and service worker');
+  const update = (anonymousLogin: boolean) => page.request.post('/api/settings', { data: { anonymousLogin } });
+  const files = ['/manifest.webmanifest', '/icon-192.png?v=4', '/icon-512.png?v=4', '/sw.js'];
+  try {
+    expect((await update(true)).ok()).toBe(true);
+    // The request fixture has no browser cookies.
+    for (const file of files) expect((await request.get(file)).status()).toBe(404);
+    await context.addInitScript(() => localStorage.setItem('vitrine.sw', 'on'));
+    await page.goto('/settings/account');
+    const chrome = await context.newCDPSession(page);
+    const manifest = await chrome.send('Page.getAppManifest');
+    expect(manifest.errors).toEqual([]);
+    expect(JSON.parse(manifest.data ?? '{}').name).toBe('Vitrine');
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    const statuses = () => page.evaluate((urls) => Promise.all(urls.map(async (url) => (await fetch(url)).status)), files);
+    const saved = () => page.evaluate((urls) => Promise.all(urls.map(async (url) => !!(await caches.match(url)))), files.slice(0, 3));
+    expect(await statuses()).toEqual([200, 200, 200, 200]);
+    await expect.poll(saved).toEqual([true, true, true]);
+    await page.getByRole('button', { name: 'Log out', exact: true }).click();
+    await expect(page).toHaveTitle('Sign in');
+    await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+    expect(await saved()).toEqual([false, false, false]);
+    expect(await statuses()).toEqual([404, 404, 404, 404]);
+  } finally {
+    await login(page);
+    expect((await update(false)).ok()).toBe(true);
+  }
+});
+
 test('offline: the app, the last results and their thumbnails stay on the device', async ({ page, context }) => {
   test.skip(test.info().project.name !== 'desktop-chromium', 'service workers are tested in Chromium');
   const origin = ''; // (the tests run on the built app)
