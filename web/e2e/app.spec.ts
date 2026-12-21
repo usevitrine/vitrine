@@ -7027,21 +7027,26 @@ test('menus with pages all move between them the same way (a slide while the hei
   await page.locator('.viewer aside.panel').getByRole('button', { name: 'blue_sky', exact: true }).click();
   const menu = page.getByRole('menu', { name: /^blue_sky/ });
   await expect(menu.locator('.mpages .mpage')).toHaveCount(1);
-  // Pressed: for a moment both pages are there (the old going, the new coming) and the height animates.
-  const during = await menu.evaluate(async (m) => {
-    const ns = [...m.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((b) => b.textContent?.includes('Namespace'))!;
-    ns.click();
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-    return { pages: m.querySelectorAll('.mpage').length, animating: !!m.querySelector('.mpages.animating') };
+  // Capture the overlap when the new page is inserted. Under load even two frames
+  // can take longer than the outgoing page's 120 ms fade.
+  const transition = await menu.locator('.mpages').evaluateHandle((box) => {
+    const state = { overlap: false, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
+    const observer = new MutationObserver(() => {
+      if (box.classList.contains('animating') && box.querySelectorAll('.mpage').length === 2) state.overlap = true;
+    });
+    observer.observe(box, { childList: true, attributes: true, attributeFilter: ['class'] });
+    return () => {
+      observer.disconnect();
+      return state;
+    };
   });
-  if (!(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))) {
-    expect(during.pages).toBe(2);
-    expect(during.animating).toBe(true);
-  }
+  await menu.getByRole('menuitem', { name: /Namespace/ }).click();
   await expect(menu.getByRole('menuitemradio', { name: 'General' })).toBeVisible();
   await expect(menu.locator('.mpage')).toHaveCount(1); // settled
   await expect(menu.locator('.mpages.animating')).toHaveCount(0);
+  const { overlap, reduced } = await transition.evaluate((finish) => finish());
+  await transition.dispose();
+  if (!reduced) expect(overlap).toBe(true);
 });
 
 test('the viewer controls fade after a while untouched; the mouse moving or a tap brings them back; not while a video is paused or the pointer is on them', async ({ page }) => {
