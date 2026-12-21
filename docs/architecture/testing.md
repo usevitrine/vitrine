@@ -9,6 +9,12 @@ Go tests and the Playwright end-to-end tests (projects, the per-worker test serv
 
 ## End-to-end tests (as built, 2026-10-19)
 
+**Chromium on Windows (2026-12-21)**. The Playwright Chromium project uses the default Windows TCP port
+allocator. Chromium's randomized port selection can intermittently fail on loopback with
+`ERR_NO_BUFFER_SPACE` and Windows TCP/IP event 4231, even with ports available. See
+[Chromium issue 572515601](https://issuetracker.google.com/issues/572515601). Recheck the workaround
+when updating Playwright's Chromium. It only affects the browser launched for tests.
+
 `web/`: `npm run e2e` (Playwright; projects: an emulated iPhone on WebKit, desktop WebKit, desktop Chromium).
 `e2e/setup.ts` (global setup) builds the web app and Vitrine once, generates the test media (kept between runs
 in the temp folder), imports it into a template library with the test site plugins and a local plugin list, then

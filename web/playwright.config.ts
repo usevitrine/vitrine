@@ -1,6 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import { cpus } from 'node:os';
 
+// Windows 11 can return WSAENOBUFS on a random loopback bind even with free
+// ports. Use the OS default allocator in the test browser (crbug.com/572515601).
+const chromiumArgs = ['--mute-audio'];
+if (process.platform === 'win32') chromiumArgs.push('--disable-features=TcpPortRandomizationWin');
+
 // End-to-end tests. iOS is a first-class target, so the main project is an
 // emulated iPhone on WebKit (Safari's engine) with touch. `npm run e2e`.
 // Tests run side by side: each worker has its own test server and library
@@ -33,6 +38,6 @@ export default defineConfig({
     { name: 'desktop-webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } } },
     // Chrome, Brave and Edge run Chromium.
     // Muted: nothing from the tests comes out of the speakers (the test video's sound track is silent too).
-    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { args: ['--mute-audio'] } } },
+    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, launchOptions: { args: chromiumArgs } } },
   ],
 });
