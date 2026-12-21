@@ -266,7 +266,8 @@ test('view counts: a file shown 2 s is a view with its time (one passed quickly 
   const found = (q: string) => page.evaluate(async (q) => (await (await fetch('/api/search?limit=1000&q=' + encodeURIComponent(q))).json()).ids as number[], q);
   expect(await found('system:views>0 system:viewed<1h')).toContain(ids[0]);
   expect(await found('system:views=0')).not.toContain(ids[0]);
-  expect(await found('system:views=0')).toContain(ids[1]);
+  // Earlier tests on this worker may already have viewed the file we skipped.
+  expect((await found('system:views=0')).includes(ids[1])).toBe(!before[1].views);
   // The details: how often and how long, and when last.
   await tiles.first().click();
   if (!(await page.locator('.viewer aside.panel').isVisible())) await page.getByRole('button', { name: 'Details' }).click();
@@ -7188,6 +7189,7 @@ test('a click on a file with its hover card open: the viewer opens from the card
 });
 
 test('Settings > Stats: the library, imports, downloads, storage and the server at a glance', async ({ page }) => {
+  const stats = page.waitForResponse('**/api/stats?days=30&*');
   await page.goto('/settings/stats');
   const library = page.locator('section.card', { has: page.getByRole('heading', { name: 'Media' }) });
   await expect(library.locator('.tile').first()).toContainText('26');
@@ -7197,11 +7199,16 @@ test('Settings > Stats: the library, imports, downloads, storage and the server 
   const barBox = (await library.locator('.bar').first().boundingBox())!;
   const lastKind = (await library.locator('.legend li').last().locator('.num').boundingBox())!;
   expect(Math.abs(lastKind.x + lastKind.width - (barBox.x + barBox.width))).toBeLessThan(2);
-  // Today's bar holds today's imports (the whole test library).
+  // The run can cross midnight between seeding the library and opening Stats.
+  const days: number[] = (await (await stats).json()).imports;
+  expect(days).toHaveLength(30);
+  expect(days.reduce((sum, count) => sum + count, 0)).toBe(26);
   const imports = page.locator('section.card', { has: page.getByRole('heading', { name: 'Imports' }) });
   await expect(imports.locator('.col')).toHaveCount(30);
-  await imports.locator('.col').last().hover();
-  await expect(imports.locator('.readout')).toContainText('26 on');
+  for (const i of new Set([days.indexOf(Math.max(...days)), days.length - 1])) {
+    await imports.locator('.col').nth(i).hover();
+    await expect(imports.locator('.readout')).toHaveText(new RegExp(`^${days[i]} on .+`));
+  }
   const storage = page.locator('section.card', { has: page.getByRole('heading', { name: 'Storage' }) });
   await expect(storage.getByRole('meter').first()).toBeVisible();
   await expect(storage).toContainText(/ free/);
@@ -7930,7 +7937,7 @@ test('the menu scrolls when it is taller than the window', async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/account/);
 });
 
-test('details: pick several tags, then search all of them, any of them, add them to the search, start a new download or blacklist them (the round button\'s card); a tag menu blacklists it', async ({ page }) => {
+function tagPicker(page: Page) {
   const openPanel = async (q: string) => {
     await page.goto('/?q=' + encodeURIComponent(q));
     await page.locator('.tile[data-i="0"]').click();
@@ -7939,13 +7946,8 @@ test('details: pick several tags, then search all of them, any of them, add them
   };
   // Pressing and holding a tag starts picking with it; taps pick more.
   const hold = async (tag: ReturnType<typeof page.getByRole>) => {
-    await tag.waitFor();
-    await page.waitForTimeout(500); // (the panel settled: its tags loaded and drawn)
-    const b = (await tag.boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(650);
-    await page.mouse.up();
+    await tag.click({ delay: 650 });
+    await expect(tag).toHaveAttribute('aria-pressed', 'true');
   };
   // While tags are picked, a round button with their count; it opens them and what to do with them, in cards.
   const fab = (n: number) => page.getByRole('button', { name: n === 1 ? 'Use the picked tag' : `Use the ${n} picked tags` });
@@ -7957,10 +7959,15 @@ test('details: pick several tags, then search all of them, any of them, add them
     await expect(tags.getByRole('button', { name: 'blue_sky', exact: true })).toHaveAttribute('aria-pressed', 'true');
   };
   const card = () => page.getByRole('dialog', { name: /tags? picked/ });
-  const use = async (_tags: ReturnType<typeof page.getByRole>, item: string) => {
+  const use = async (item: string) => {
     await fab(2).click();
     await card().getByRole('button', { name: item }).click();
   };
+  return { openPanel, pick, fab, card, use };
+}
+
+test('details: pick several tags, clear the selection and search any or all of them', async ({ page }) => {
+  const { openPanel, pick, fab, card, use } = tagPicker(page);
   // Unpicking the last one ends picking (the tags open their menus again); a right-click starts it too; the card's
   // Clear ends it, and a picked tag can be taken off there.
   let tags = await openPanel('blue_sky');
@@ -7985,22 +7992,26 @@ test('details: pick several tags, then search all of them, any of them, add them
   await expect(tags.getByRole('button', { name: 'blue_sky', exact: true })).not.toHaveAttribute('aria-pressed');
   // Any of them: one OR group.
   await pick(tags);
-  await use(tags, 'Files with any of them');
+  await use('Files with any of them');
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('( blue_sky ~ landscape )');
   // All of them, as a new search.
   tags = await openPanel('blue_sky');
   await pick(tags);
-  await use(tags, 'Files with all of them');
+  await use('Files with all of them');
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('blue_sky landscape');
   // Added to the current search (blue_sky, already a chip there, is replaced - not doubled).
   tags = await openPanel('system:type=image blue_sky');
   await pick(tags);
-  await use(tags, 'Add to the current search');
+  await use('Add to the current search');
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('system:type=image blue_sky landscape');
+});
+
+test('details: download all or any of the picked tags', async ({ page }) => {
+  const { openPanel, pick, use } = tagPicker(page);
   // A new download: both, written the site's way (the form is filled in; nothing starts).
-  tags = await openPanel('blue_sky');
+  let tags = await openPanel('blue_sky');
   await pick(tags);
-  await use(tags, 'Download all of them');
+  await use('Download all of them');
   const dlg = newDl(page);
   await dlg.getByRole('button', { name: 'safebooru.org' }).click();
   await expect(dlg.getByRole('combobox', { name: 'Search on the site' })).toHaveValue('blue_sky landscape');
@@ -8008,21 +8019,24 @@ test('details: pick several tags, then search all of them, any of them, add them
   // Any of them, as a download: the site's OR search (written its way) - a site without one: a search each.
   tags = await openPanel('blue_sky');
   await pick(tags);
-  await use(tags, 'Download any of them');
+  await use('Download any of them');
   await dlg.getByRole('button', { name: 'safebooru.org' }).click();
   await expect(dlg).toContainText('2 searches, one for each combination');
   await dlg.getByRole('button', { name: 'Back' }).click();
   await dlg.getByRole('button', { name: 'test-down.invalid' }).click();
   await expect(dlg.getByRole('combobox', { name: 'Search on the site' })).toHaveValue('( blue_sky ~ landscape )');
   await page.keyboard.press('Escape');
+});
 
+test('details: blacklist one tag, undo and blacklist the picked tags', async ({ page }) => {
+  const { openPanel, pick, use } = tagPicker(page);
   // The blacklist in a tap (mocked: shared by every test): a tag's menu adds it (Undo takes it off), the picked ones too.
   let black: string[] = [];
   await page.route('**/api/blacklist', async (r) => {
     if (r.request().method() === 'POST') black = r.request().postDataJSON().tags;
     await r.fulfill({ json: { tags: black } });
   });
-  tags = await openPanel('blue_sky');
+  const tags = await openPanel('blue_sky');
   await tags.getByRole('button', { name: 'blue_sky', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Add to blacklist' }).click();
   await expect(page.getByText("blue_sky won’t be downloaded any more")).toBeVisible();
@@ -8030,8 +8044,10 @@ test('details: pick several tags, then search all of them, any of them, add them
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => black).toEqual([]);
   await pick(tags);
-  await use(tags, 'Add them to the blacklist');
-  await expect(page.getByText("2 tags won’t be downloaded any more")).toBeVisible();
+  await use('Add them to the blacklist');
+  const notice = page.getByText("2 tags won’t be downloaded any more");
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('pointer-events', 'none');
   expect(black).toEqual(['blue_sky', 'landscape']);
   await expect(tags.getByRole('button', { name: 'landscape, on the download blacklist' })).toBeVisible(); // (marked: a crossed-out eye)
   await tags.getByRole('button', { name: 'landscape, on the download blacklist' }).click();

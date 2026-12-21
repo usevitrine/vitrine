@@ -87,8 +87,10 @@
     transition: translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
     will-change: opacity; /* (its own layer: no text shift as it lands - see app.css) */
   }
-  /* (a stack's edges and "+N" can be tapped to fan it out; its cards let taps through unless they have a button) */
-  .group :global(.unfold) {
+  /* Only the actual controls catch taps. A message with Undo can overlap
+     the next tag the user wants to press on a phone. */
+  .group :global(.unfold),
+  .toast button {
     pointer-events: auto;
   }
   .toast {
@@ -106,7 +108,6 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
   }
   .toast.has-action {
-    pointer-events: auto;
     padding-right: 6px;
   }
   .toast.info {

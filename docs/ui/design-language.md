@@ -1,5 +1,8 @@
 # Design language
 
+**Toast controls (2026-12-21)**. Only the action button and stack expansion control receive taps.
+The rest of a toast lets taps reach the page underneath, including tags in the phone details panel.
+
 **Motion (2026-12-20)**. Settings and Tags start both sides of a section switch together over the
 same 310 ms window. On desktop the lift eases out faster than the fade to minimize movement of
 nearly opaque text when frames are missed. The drawer travels far enough to clear its shadow. Reduced motion also skips
