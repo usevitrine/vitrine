@@ -44,14 +44,24 @@ cp "$root/README.md" "$root/config.example.toml" "$stage/"
 cp "$root/LICENSE" "$stage/licenses/vitrine-LICENSE.txt"
 cp "$here/THIRD-PARTY.txt" "$stage/licenses/"
 
+extract_zip() {
+  mkdir -p "$2"
+  if command -v unzip >/dev/null; then
+    unzip -q "$1" -d "$2"
+  else
+    # Git Bash can lack unzip. Windows ships bsdtar with ZIP support.
+    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+  fi
+}
+
 ff=$(fetch "$FFMPEG_URL" "$FFMPEG_SHA256")
-unzip -q "$ff" -d "$work/ff"
+extract_zip "$ff" "$work/ff"
 ffdir=$(echo "$work"/ff/*)
 cp "$ffdir"/bin/ffmpeg.exe "$ffdir"/bin/ffprobe.exe "$ffdir"/bin/*.dll "$stage/tools/ffmpeg/"
 cp "$ffdir/LICENSE.txt" "$stage/licenses/ffmpeg-LICENSE.txt"
 
 vips=$(fetch "$VIPS_URL" "$VIPS_SHA256")
-unzip -q "$vips" -d "$work/vips"
+extract_zip "$vips" "$work/vips"
 vdir=$(echo "$work"/vips/*)
 cp "$vdir/bin/vipsthumbnail.exe" "$vdir/bin/libvips-42.dll" "$stage/tools/vips/"
 cp "$vdir/LICENSE" "$stage/licenses/libvips-LICENSE.txt"
