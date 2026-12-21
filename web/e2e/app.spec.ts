@@ -11787,7 +11787,9 @@ test('downloads: a queue card\'s state and arrow sit at its right edge; a long s
     await r.fulfill({ response: res, json: body });
   });
   await page.goto('/downloads?focus=dl:99503');
-  for (const s of mine) await expect(page.locator(`[data-dl="${s.id}"]`)).toBeVisible();
+  // The first three cards are visible even when folded. Wait for focus to
+  // unfold the stack before comparing their unscaled right edges.
+  for (const s of mine) await expect(page.locator(`.queue-site .stack.open [data-dl="${s.id}"]`)).toBeVisible();
   const lines = await page.evaluate((ids) =>
     ids.map((id) => {
       const card = document.querySelector(`[data-dl="${id}"]`)!;
