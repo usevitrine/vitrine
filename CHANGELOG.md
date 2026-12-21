@@ -3,12 +3,11 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
-## Unreleased
+## 1.7.5 - 2026-12-21
 
 ### Improved
 
-- **New logo**: A folded ribbon forms the V in Vitrine, with the rest of the name sized to match. On iPhone, add Vitrine to your Home Screen again to see the new icon.
-
+- **New logo**. A folded ribbon forms the V in Vitrine, with the rest of the name sized to match. On iPhone, add Vitrine to your Home Screen again to see the new icon.
 - Large libraries load random results faster, and tag suggestions appear sooner as you type.
 - Opening the library loads less code up front. Downloads combines refreshes when several updates arrive together.
 - Large download queues open faster and use less memory while folded.
@@ -17,8 +16,7 @@ shows this too (Settings > Help & about).
 ### Fixed
 
 - On touchscreens, opening Details for a partially read comic keeps the panel open while the saved page loads.
-- Confirmation dialogs open and close smoothly. Selecting files fades cached thumbnails, and the new download dialog grows more gently when sites load slowly.
-
+- Confirmation dialogs open and close smoothly. When you select files, the other thumbnails dim smoothly. The new download dialog grows more gently when sites load slowly.
 - Confirmation messages with an Undo button now let you tap tags underneath the message text.
 - Settings and Tags switch sections more smoothly, and the menu shadow no longer disappears abruptly as the drawer closes.
 - File and comic counts stay in place when the first search finishes. The empty Rankings card stays put as it appears.
