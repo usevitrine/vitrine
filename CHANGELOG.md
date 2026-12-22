@@ -3,6 +3,12 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
+## Unreleased
+
+### Fixed
+
+- The update screen now shows the same folded ribbon as the startup screen.
+
 ## 1.7.6 - 2026-12-21
 
 ### Fixed

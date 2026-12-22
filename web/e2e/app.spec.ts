@@ -11165,6 +11165,21 @@ test('updates: a newer release in Settings > Updates with the changes in it, Upd
   const up = page.getByRole('dialog', { name: 'Updating to v9.9.9' });
   await expect(up).toBeVisible();
   await expect(up.getByText('Backing up your library')).toBeVisible();
+  // The updater hands off to the startup splash on reload.
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ribbon = up.locator('.mark svg');
+  await expect(ribbon).toHaveCSS('width', '64px');
+  await expect(ribbon).toHaveCSS('height', '64px');
+  const splashPaths = await page.evaluate(source => {
+    const doc = new DOMParser().parseFromString(source, 'text/html');
+    return Array.from(doc.querySelectorAll('#splash path'), p => p.getAttribute('d'));
+  }, html);
+  await expect(ribbon.locator('path')).toHaveCount(2);
+  expect(await ribbon.locator('path').evaluateAll(paths => paths.map(p => p.getAttribute('d')))).toEqual(splashPaths);
+  if (process.env.SHOTS) {
+    await expect(up).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: process.env.SHOTS + '/' + test.info().project.name + '-updater.png' });
+  }
   const bar = up.getByRole('progressbar');
   step = 'download';
   await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow')), { timeout: 5000 }).toBeGreaterThan(12);

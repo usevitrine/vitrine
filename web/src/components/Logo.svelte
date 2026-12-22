@@ -5,7 +5,8 @@
 </script>
 
 <span class="logo" style:--size="{size}px" role="img" aria-label="Vitrine">
-  <svg class="mark" viewBox="7 13 50 42" aria-hidden="true">
+  <!-- The standalone ribbon uses the splash’s 64px canvas and 2px upward shift. -->
+  <svg class="mark" class:standalone={!wordmark} viewBox={wordmark ? "7 13 50 42" : "0 2 64 64"} aria-hidden="true">
     <defs>
       <linearGradient id="{id}-g" x2="1" y2="1"><stop stop-color="#cba6f7"/><stop offset="1" stop-color="#f5c2e7"/></linearGradient>
       <linearGradient id="{id}-r" x2="0" y2="1"><stop stop-color="#cba6f7"/><stop offset="1" stop-color="#8662c4"/></linearGradient>
@@ -38,6 +39,10 @@
     height: calc(var(--size) * 0.77);
     width: auto;
     flex: none;
+  }
+  .standalone {
+    width: var(--size);
+    height: var(--size);
   }
   .name {
     color: var(--text);

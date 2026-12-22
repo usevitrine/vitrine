@@ -8,6 +8,7 @@
   import { updater, updateSteps } from '../lib/updater.svelte';
   import { pop, swap, reveal, reduced } from '../lib/motion';
   import { t } from '../lib/i18n.svelte';
+  import Logo from './Logo.svelte';
   import Icon from './Icon.svelte';
 
   const done = (i: number) => updater.progress >= 1 || updateSteps.indexOf(updater.step) > i;
@@ -21,17 +22,7 @@
   <!-- The logo and the steps, in the middle; leaving, the steps fade and the group moves down by half their height (and
        the gap), which puts the logo in the middle - where the splash draws it (its shift too). -->
   <div class="group" class:leaving={updater.leaving} style:--gap="{GAP}px" style:--drop="{(panelH + GAP) / 2}px">
-  <!-- (the splash's logo, as in index.html) -->
-  <svg class="mark" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
-    <defs><linearGradient id="upd-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cba6f7" /><stop offset="1" stop-color="#f5c2e7" /></linearGradient></defs>
-    <rect width="64" height="64" rx="14" fill="#1e1e2e" />
-    <g transform="translate(0 -2)">
-      <polygon points="11,14 23,14 32,40 32,54" fill="url(#upd-g)" /><polygon points="11,14 23,14 32,40 32,54" fill="#fff" opacity=".22" />
-      <polygon points="11,14 32,54 21,40" fill="url(#upd-g)" /><polygon points="11,14 32,54 21,40" fill="#1e1e2e" opacity=".05" />
-      <polygon points="41,14 53,14 32,54 32,40" fill="url(#upd-g)" /><polygon points="41,14 53,14 32,54 32,40" fill="#1e1e2e" opacity=".12" />
-      <polygon points="53,14 43,40 32,54" fill="url(#upd-g)" /><polygon points="53,14 43,40 32,54" fill="#1e1e2e" opacity=".28" />
-    </g>
-  </svg>
+  <div class="mark" aria-hidden="true"><Logo size={64} wordmark={false} /></div>
 
   <div class="panel" bind:offsetHeight={panelH}>
     {#key !!updater.error}
@@ -93,7 +84,7 @@
   }
   .mark {
     flex: none;
-    border-radius: 14px;
+    display: flex;
     opacity: 0.9;
   }
   .panel {
