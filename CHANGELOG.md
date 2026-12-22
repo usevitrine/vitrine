@@ -3,7 +3,7 @@
 What changed in each version of Vitrine, newest first, sorted into new features, improvements and fixes. The app
 shows this too (Settings > Help & about).
 
-## Unreleased
+## 1.7.7 - 2026-12-22
 
 ### Fixed
 
